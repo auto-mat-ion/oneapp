@@ -33,7 +33,7 @@ except ImportError:  # fallback if SQLAlchemy is unavailable
 import pandas as pd
 import subprocess
 
-SMTP_VERSION = "v1.5.0"
+SMTP_VERSION = "v1.6.0"
 # APP2_SERVERS = ["162.19.229.114", "57.129.184.183"]
 # SAMPLE_RECIPIENT_EMAIL
 APP2_SERVERS = []
@@ -3226,10 +3226,6 @@ def _main_batches(
         SUBSEQUENT_BATCHES = 12
 
     EMAIL_ROUNDS = 1
-    # if SERVER_IP in TESTY_SE:
-    #     MAX_CONCURRENT_ACCOUNTS = 2
-    #     EMAIL_ROUNDS = 2
-    #     SUBSEQUENT_BATCHES = 8
 
     time.sleep(5)
 
@@ -3323,12 +3319,6 @@ def _main_batches(
 
     log("Run signal synced. Starting batch processing...")
     _start_runtime_watchdog()
-
-    # _start_runtime_watchdog()
-    # global _shutdown_watcher_started
-    # if not _shutdown_watcher_started:
-    #     threading.Thread(target=_manual_shutdown_watcher, daemon=True).start()
-    #     _shutdown_watcher_started = True
 
     stats = StatsTracker(total_acc, total_rcpt, accounts.accounts)
     run_state["stats"] = stats
