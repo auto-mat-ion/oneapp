@@ -3272,8 +3272,6 @@ def _main_batches(
     content = ContentManager(content_part, link_part)
 
     run_state["content"] = content
-    if SERVER_IP in OLD_MOTHER:
-        content.links = ["meetsingles.info"]
 
     if not content.is_valid():
         log("✗ Missing content (need subjects, texts, links). Exiting.")
