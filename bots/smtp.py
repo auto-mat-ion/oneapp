@@ -117,7 +117,7 @@ OLD_MOTHER = [
 
 NEW_ACCS = ["162.35.51.100", "162.35.51.101"]
 
-NEW_MOTHER_ACCS_OTHER = [
+NEW_ACCS_OTHER = [
     "162.35.53.131",
     "162.35.53.133",
     "162.35.53.130",
@@ -130,6 +130,7 @@ NEW_MOTHER_ACCS_OTHER = [
     "162.35.53.125",
     "162.35.53.122",
 ]
+
 
 SETTINGS_PATH = Path(__file__).resolve().parent / "settings.json"
 SENDER_LOG_DIR = Path(__file__).resolve().parent.parent / "sender_logs"
@@ -858,6 +859,42 @@ def load_cache_apii() -> bool:
     return False
 
 
+def get_sender_content_server_smtp_data(server_ip: str) -> list[dict]:
+    """Fetch content numbers associated with the given server IP from the database."""
+    # retry 3 times:
+    for attempt in range(3):
+        try:
+            conn = _get_db_connection()
+            if conn is None:
+                continue  # Retry if connection failed
+            try:
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute(
+                    "SELECT content_num FROM oneapp.sender_content_server_selector_3 WHERE server_ip = %s",
+                    (server_ip,),
+                )
+                rows = cursor.fetchall()
+                return int([row["content_num"] for row in rows][0])
+            except Exception as e:
+                log(f"Error fetching content for server {server_ip}: {e}")
+                # return ["1"]
+                continue  # Retry on error
+            finally:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        except Exception as e:
+            log(f"Database connection error on attempt {attempt + 1}: {e}")
+            time.sleep(2)  # wait before retrying
+
+    return 1  # default content number if all attempts fail
+
+
 def load_cache() -> bool:
     def _load_once():
         log(f"Loading cache from cache_bins table...")
@@ -1235,7 +1272,7 @@ def spin(text: str) -> str:
 
 
 class ContentManager:
-    def __init__(self, part: int):
+    def __init__(self, part: int, link_part: int):
 
         self.part = part
 
@@ -1245,11 +1282,9 @@ class ContentManager:
         text_table = "sender_content_texts_3"
 
         self.hyperlinks = self._load(hyperlink_table, "hyperlink_text")
-        if SERVER_IP in NEW_ACCS:
-            self.part = 2
+        self.part = int(link_part)
         self.links = self._load(link_table, "link")
-        if SERVER_IP in NEW_ACCS:
-            self.part = part
+        self.part = part
         self.subjects = self._load(subject_table, "subject")
         self.texts = self._load(text_table, "text")
 
@@ -3222,7 +3257,7 @@ def _main_batches(
     log(f"        account_threads={MAX_CONCURRENT_ACCOUNTS}")
     log("=" * 55)
     log(f"PART: {part} | EMAIL_ROUNDS: {EMAIL_ROUNDS}")
-    _start_runtime_watchdog()
+
     global _shutdown_watcher_started
     if not _shutdown_watcher_started:
         threading.Thread(target=_manual_shutdown_watcher, daemon=True).start()
@@ -3237,7 +3272,9 @@ def _main_batches(
 
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
-    content = ContentManager(content_part)
+    link_part = get_sender_content_server_smtp_data(SERVER_IP)
+    content = ContentManager(content_part, link_part)
+
     run_state["content"] = content
     if SERVER_IP in OLD_MOTHER:
         content.links = ["meetsingles.info"]
@@ -3285,6 +3322,7 @@ def _main_batches(
             time.sleep(wait_seconds)
 
     log("Run signal synced. Starting batch processing...")
+    _start_runtime_watchdog()
 
     # _start_runtime_watchdog()
     # global _shutdown_watcher_started
@@ -3303,6 +3341,7 @@ def _main_batches(
     batch_slot_seconds = MAX_RUNTIME_SECONDS / batch_count
     round_idx = 0
     batch_start_time = time.monotonic()
+
     while round_idx < SUBSEQUENT_BATCHES:
         batch_start_time = time.monotonic()
         update_server_status(f"Running - b{round_idx + 1}")
@@ -3315,6 +3354,7 @@ def _main_batches(
             break
 
         # MAX_CONCURRENT_ACCOUNTS = 1
+        MAX_CONCURRENT_ACCOUNTS = 2
         if round_idx > 0 and SERVER_IP == "162.35.53.125":
             MAX_CONCURRENT_ACCOUNTS = 1
         # if SERVER_IP in TESTY_SE:
