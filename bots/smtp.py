@@ -166,7 +166,7 @@ COUNTRY = str(_EMAIL_SENDER_SETTINGS.get("COUNTRY", "")).strip()
 
 APP_SETTINGS = _load_settings().get("app")
 SERVER_IP = get_server_ip()
-# SERVER_IP = "51.178.81.140"
+# SERVER_IP = "162.35.51.100"
 BOT_TYPE = "email_sender"
 BATCH_NUMBER: Optional[str] = None
 SENDER_APP = 1
@@ -286,17 +286,20 @@ SMTP_MAILER = {
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
     ],  # alibaba6
-    "162.19.27.233": [
+    "162.35.123.23": [
         "mitestingacc.04@gmail.com",
         "andrewsetup17@gmail.com",
-    ],  # smtp42
-    "162.35.53.130": [
+    ],  # inter14
+    "162.35.105.34": [
         "mitestingacc.05@gmail.com",
         "durwoodstacks100@gmail.com",
-    ],  # inter5
-    "162.35.53.125": [
+    ],  # inter15
+    "162.35.27.51": [
         "mitestingacc.06@gmail.com",
-    ],  # inter12
+    ],  # inter16
+    "162.35.125.210": [
+        "mitestingacc.07@gmail.com",
+    ],  # inter17
     "162.35.51.100": ["stacho1988@gmail.com", "dover.miranach@gmail.com"],  # inter1
     "162.35.51.101": [
         "bradley.konsa@gmail.com",
