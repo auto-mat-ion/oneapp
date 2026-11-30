@@ -3829,7 +3829,23 @@ def email_sender_uploader():
         elif table_name == "sender_link":
             df = parse_text_list(uploaded_file, "link")
         elif table_name == "sender_recipients":
-            df = parse_text_list(uploaded_file, "recipient_email").drop_duplicates()
+            recipient_upload_id = getattr(uploaded_file, "file_id", None)
+            if (
+                recipient_upload_id is not None
+                and st.session_state.get("sender_recipients_upload_id")
+                == recipient_upload_id
+                and st.session_state.get("sender_recipients_df") is not None
+            ):
+                df = st.session_state.sender_recipients_df.copy()
+            else:
+                df = (
+                    parse_text_list(uploaded_file, "recipient_email")
+                    .drop_duplicates()
+                    .sample(frac=1)
+                    .reset_index(drop=True)
+                )
+                st.session_state.sender_recipients_upload_id = recipient_upload_id
+                st.session_state.sender_recipients_df = df.copy()
         elif table_name == "sender_subjects_2":
             df = parse_text_list(uploaded_file, "subject")
         elif table_name == "sender_texts_2":
