@@ -923,6 +923,14 @@ CREATE TABLE
   ) ENGINE = InnoDB;
 
 CREATE TABLE
+  IF NOT EXISTS sender_content_server_selector_3 (
+    server_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    server_name VARCHAR(255) NULL,
+    content_num VARCHAR(255) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
   IF NOT EXISTS locked_accounts (
     email_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     server_ip VARCHAR(45) NULL,
@@ -931,4 +939,17 @@ CREATE TABLE
     email VARCHAR(145) NULL,
     pass VARCHAR(145) NULL,
     recovery VARCHAR(145) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS familybot_failed_accounts (
+    acc_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    bot_type VARCHAR(50) NULL,
+    date_time DATETIME NULL,
+    email VARCHAR(255) NULL,
+    pass VARCHAR(255) NULL,
+    recovery VARCHAR(255) NULL,
+    country VARCHAR(255) NULL,
+    fail_reason TEXT NULL
   ) ENGINE = InnoDB;

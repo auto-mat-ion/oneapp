@@ -865,7 +865,7 @@ def load_cache_apii() -> bool:
 def get_sender_content_server_smtp_data(server_ip: str) -> list[dict]:
     """Fetch content numbers associated with the given server IP from the database."""
     # retry 3 times:
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             conn = _get_db_connection()
             if conn is None:
@@ -873,15 +873,16 @@ def get_sender_content_server_smtp_data(server_ip: str) -> list[dict]:
             try:
                 cursor = conn.cursor(dictionary=True)
                 cursor.execute(
-                    "SELECT content_num FROM oneapp.sender_content_server_selector_3 WHERE server_ip = %s",
+                    "SELECT content_num,test_mail FROM oneapp.sender_content_server_selector_3 WHERE server_ip = %s",
                     (server_ip,),
                 )
                 rows = cursor.fetchall()
-                return int([row["content_num"] for row in rows][0])
+                return int([row["content_num"] for row in rows][0]), [
+                    row["test_mail"] for row in rows
+                ][0]
             except Exception as e:
                 log(f"Error fetching content for server {server_ip}: {e}")
-                # return ["1"]
-                continue  # Retry on error
+                continue
             finally:
                 try:
                     cursor.close()
@@ -893,9 +894,9 @@ def get_sender_content_server_smtp_data(server_ip: str) -> list[dict]:
                     pass
         except Exception as e:
             log(f"Database connection error on attempt {attempt + 1}: {e}")
-            time.sleep(2)  # wait before retrying
+            time.sleep(3)  # wait before retrying
 
-    return 1  # default content number if all attempts fail
+    return 1, "smtp1@affworker.com"
 
 
 def load_cache() -> bool:
@@ -1988,27 +1989,27 @@ def process_account_batch(
             if state.batch_round == 0:
                 if mess_num == 0:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
                     label = "warmup-m1"
                 elif mess_num == 1:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
                     label = "warmup-m2"
                 else:
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
                     batch_size = SUBSEQUENT_BATCH_BCC
                     label = "warmup-m3"
             else:
                 if mess_num == 0:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
                     label = f"b{state.batch_round + 1}-m1"
                 elif mess_num == 1:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
                     label = f"b{state.batch_round + 1}-m2"
                 else:
-                    SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
+                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
                     batch_size = SUBSEQUENT_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m3"
 
@@ -3217,7 +3218,8 @@ def _main_batches(
         MAX_CONCURRENT_ACCOUNTS, \
         SUBSEQUENT_BATCHES, \
         SERVER_IP, \
-        EMAIL_ROUNDS
+        EMAIL_ROUNDS, \
+        SAMPLE_RECIPIENT_EMAIL
     SENDER_APP = app_choice
     print(f"Selected {'New' if SENDER_APP == 2 else 'Old'} app.")
 
@@ -3271,10 +3273,16 @@ def _main_batches(
 
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
-    link_part = get_sender_content_server_smtp_data(SERVER_IP)
-    content = ContentManager(content_part, link_part)
+    link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
 
+    SAMPLE_RECIPIENT_EMAIL = (
+        SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
+    )
+    link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    content = ContentManager(content_part, link_part)
     run_state["content"] = content
+    log(f"Loaded content and test mail: {test_mail}")
 
     if not content.is_valid():
         log("✗ Missing content (need subjects, texts, links). Exiting.")
