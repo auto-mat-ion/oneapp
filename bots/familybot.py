@@ -10927,7 +10927,7 @@ def delete_message_sb(message_id: str):
         return False
 
 
-def clear_inbox(email_token):
+def clear_inbox_sb(email_token):
     try:
         message_id = None
         ok, messages = fetch_messages_sb(email_token)
@@ -11004,6 +11004,7 @@ def login_test_sb(new_profile_data):
     if not click_send_code_button_sb(driver):
         print(f"{email}: Failed to click send code button")
         return False
+    clear_inbox_sb(email_token)
     code_status, code = wait_for_code_sb(email_token=email_token)
     if not code_status:
         print(f"{email}: Failed to get code from recovery email")
@@ -11013,6 +11014,111 @@ def login_test_sb(new_profile_data):
         print(f"{email}: Failed to enter code")
         return False
     return True, driver
+
+
+def remove_from_family_page_sb(driver, new_profile_data):
+    """
+    Removes members from the family page
+    """
+    try:
+        email_address = new_profile_data.get("email")
+        print(f"{email_address} : Removing members from family page")
+        driver.get("https://account.microsoft.com/family/home")
+        OPTION_ELEMET = 'button[data-bi-id="other-member-menu-button"]'
+        YOUR_OPTION_ELEMET = 'button[data-bi-id="organizer-self-menu-button"]'
+        REMOVE_BTN = 'button[aria-label="Remove from family group"]'
+        REMOVE2_BTN = 'button[aria-label="Leave family group"]'
+        CONFIM_REMOVE = 'button[data-bi-id="remove-member-submit"]'
+        REMOVE_DIALOG = 'div[id*="ModalFocusTrapZone"]'
+        click_stay_signed_in_button_sb(driver)
+
+        try:
+            total_start_sharing_buttons = driver.wait_for_element_visible(
+                OPTION_ELEMET, timeout=wait_time * 2
+            )
+            time.sleep(1)
+            total_start_sharing_buttons = driver.find_elements(OPTION_ELEMET)
+
+        except:
+            try:
+                total_start_sharing_buttons = driver.find_elements(OPTION_ELEMET)
+            except:
+                print(f"{email_address} : No members found that need start sharing")
+                return True
+
+        print(
+            f"{email_address} : Found {len(total_start_sharing_buttons)} members that need removal"
+        )
+        time.sleep(1)
+        for i in range(len(total_start_sharing_buttons) + 2):
+            try:
+                print(
+                    f"{email_address} : Removing member {i + 1} of {len(total_start_sharing_buttons)}"
+                )
+                _check_shutdown_requested()
+
+                try:
+                    all_options_buttons = driver.wait_for_element_visible(
+                        OPTION_ELEMET, timeout=wait_time
+                    )
+
+                except:
+                    break
+
+                time.sleep(1)
+                element = driver.wait_for_element_visible(
+                    OPTION_ELEMET, timeout=wait_time
+                )
+
+                time.sleep(0.5)
+                driver.click(OPTION_ELEMET)
+                time.sleep(0.5)
+                try:
+                    remove_from_family_button = driver.wait_for_element_visible(
+                        REMOVE_BTN, timeout=wait_time
+                    )
+                    time.sleep(1)
+                    remove_from_family_button.click()
+                    time.sleep(0.5)
+                except:
+                    pass
+
+                confirm_remove_button = driver.wait_for_element_visible(
+                    CONFIM_REMOVE, timeout=wait_time
+                )
+                time.sleep(0.5)
+                confirm_remove_button.click()
+                time.sleep(0.5)
+
+                retries = 0
+                while retries < 5:
+                    try:
+                        remove_dialog = driver.wait_for_element_visible(
+                            REMOVE_DIALOG, timeout=3
+                        )
+                        time.sleep(1)
+                        if remove_dialog.is_displayed():
+                            time.sleep(2)
+                        else:
+                            break
+                    except:
+                        break
+                    retries += 1
+                time.sleep(4)
+            except:
+                print(
+                    f"{email_address} : Error clicking close button, refreshing instead and trying again"
+                )
+                _check_shutdown_requested()
+
+                driver.refresh()
+                time.sleep(10)
+                pass
+
+        return True
+    except:
+        _check_shutdown_requested()
+        return False
 
 
 def execute_db_action(action, retries=5, delay=5):
@@ -11209,7 +11315,7 @@ def remove_family_sb(new_profile_data):
         recovery_email = new_profile_data.get("recovery")
         password = new_profile_data.get("pass")
         status, email_token = get_email_token_sb(recovery_email=recovery_email)
-        clear_inbox(email_token)
+        clear_inbox_sb(email_token)
         _check_shutdown_requested()
         if not status:
             new_profile_logger(
@@ -11245,7 +11351,7 @@ def remove_family_sb(new_profile_data):
             new_profile_logger(email_address, "FAIL", "Error clicking send code button")
             print(f"{email}: Failed to click send code button")
             return False
-        clear_inbox(email_token=email_token)
+        clear_inbox_sb(email_token=email_token)
         code_status, code = wait_for_code_sb(email_token=email_token)
         _check_shutdown_requested()
         if not code_status:
@@ -11264,6 +11370,12 @@ def remove_family_sb(new_profile_data):
         _check_shutdown_requested()
         click_stay_signed_in_button_sb(driver)
         time.sleep(3)
+        status = remove_from_family_page_sb(driver, new_profile_data)
+        _check_shutdown_requested()
+        if not status:
+            new_profile_logger(
+                email_address, "FAIL", "Error removing members from family page"
+            )
         status, error = get_share_link(driver, new_profile_data)
         if not status:
             new_profile_logger(email_address, "FAIL", error)
