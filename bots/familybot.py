@@ -4966,8 +4966,8 @@ def logout_then_re_login_existing_acc(driver, new_profile_data):
 def loginn_test(new_profile_data):
     try:
         email = new_profile_data.get("email")
-        password = new_profile_data.get("password")
-        recovery = new_profile_data.get("recovery_email")
+        password = new_profile_data.get("pass")
+        recovery = new_profile_data.get("recovery")
 
         status, driverdata, error = initialize_new_profile_driver()
         if status:
@@ -4994,6 +4994,7 @@ def loginn_test(new_profile_data):
 
             print(f"{email} : Re-logged in successfully")
             return driver
+
     except:
         print("Exception")
         pass
@@ -6995,75 +6996,75 @@ def store_re_extracted_link(new_profile_data, link, removed_emails):
         )
 
 
-def store_re_extracted_link_sb(new_profile_data, link, removed_emails):
-    def db_action():
-        email = new_profile_data.get("email")
-        recovery_email = new_profile_data.get("recovery")
-        password = new_profile_data.get("pass")
-        times_used = 0
-        conn = mysql.connector.connect(
-            host=DB_HOST,
-            user=DB_USER,
-            password=DB_PASSWORD,
-            database=DB_NAME,
-        )
-        cursor = conn.cursor()
-        insert_values = (
-            SERVER_IP,
-            BOT_TYPE,
-            datetime.now(tz=timezone.utc),
-            email,
-            password,
-            recovery_email,
-            link,
-            PREFERRED_SMS_COUNTRY,
-        )
-        insert_values_history = (
-            SERVER_IP,
-            BOT_TYPE,
-            datetime.now(tz=timezone.utc),
-            email,
-            password,
-            recovery_email,
-            link,
-            PREFERRED_SMS_COUNTRY,
-            "re_extracted",
-        )
-        insert_removed_members_values = [
-            (SERVER_IP, BOT_TYPE, datetime.now(tz=timezone.utc), i)
-            for i in removed_emails
-        ]
-        cursor.execute(
-            "DELETE FROM familybot_extracted_family_links WHERE link = %s",
-            (link,),
-        )
-        cursor.execute("DELETE FROM link_stats WHERE link = %s", (link,))
-        cursor.execute(
-            "INSERT INTO link_stats(server_ip, bot_type, date_time, link, times_used) VALUES(%s,%s,%s,%s,%s)",
-            (SERVER_IP, BOT_TYPE, datetime.now(tz=timezone.utc), link, times_used),
-        )
-        cursor.execute(
-            "INSERT INTO familybot_extracted_family_links (server_ip, bot_type, date_time, email, pass, recovery, link, country) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            insert_values,
-        )
-        cursor.execute(
-            "INSERT INTO familybot_extracted_family_links_history (server_ip, bot_type, date_time, email, pass, recovery, link, country, card_number) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            insert_values_history,
-        )
-        conn.commit()
-        print(f"{email} : Committed changes for link: {link} into DB")
-        if conn is not None:
-            conn.close()
-        return True
+# def store_re_extracted_link_sb(new_profile_data, link, removed_emails):
+#     def db_action():
+#         email = new_profile_data.get("email")
+#         recovery_email = new_profile_data.get("recovery")
+#         password = new_profile_data.get("pass")
+#         times_used = 0
+#         conn = mysql.connector.connect(
+#             host=DB_HOST,
+#             user=DB_USER,
+#             password=DB_PASSWORD,
+#             database=DB_NAME,
+#         )
+#         cursor = conn.cursor()
+#         insert_values = (
+#             SERVER_IP,
+#             BOT_TYPE,
+#             datetime.now(tz=timezone.utc),
+#             email,
+#             password,
+#             recovery_email,
+#             link,
+#             PREFERRED_SMS_COUNTRY,
+#         )
+#         insert_values_history = (
+#             SERVER_IP,
+#             BOT_TYPE,
+#             datetime.now(tz=timezone.utc),
+#             email,
+#             password,
+#             recovery_email,
+#             link,
+#             PREFERRED_SMS_COUNTRY,
+#             "re_extracted",
+#         )
+#         insert_removed_members_values = [
+#             (SERVER_IP, BOT_TYPE, datetime.now(tz=timezone.utc), i)
+#             for i in removed_emails
+#         ]
+#         cursor.execute(
+#             "DELETE FROM familybot_extracted_family_links WHERE link = %s",
+#             (link,),
+#         )
+#         cursor.execute("DELETE FROM link_stats WHERE link = %s", (link,))
+#         cursor.execute(
+#             "INSERT INTO link_stats(server_ip, bot_type, date_time, link, times_used) VALUES(%s,%s,%s,%s,%s)",
+#             (SERVER_IP, BOT_TYPE, datetime.now(tz=timezone.utc), link, times_used),
+#         )
+#         cursor.execute(
+#             "INSERT INTO familybot_extracted_family_links (server_ip, bot_type, date_time, email, pass, recovery, link, country) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+#             insert_values,
+#         )
+#         cursor.execute(
+#             "INSERT INTO familybot_extracted_family_links_history (server_ip, bot_type, date_time, email, pass, recovery, link, country, card_number) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+#             insert_values_history,
+#         )
+#         conn.commit()
+#         print(f"{email} : Committed changes for link: {link} into DB")
+#         if conn is not None:
+#             conn.close()
+#         return True
 
-    try:
-        email = "unidentified"
-        email = new_profile_data.get("email")
-        return execute_db_action(db_action)
-    except Exception as db_e:
-        print(
-            f"Error inserting extracted link into DB for {email}. Link: {link}\nDB Error: {db_e}"
-        )
+#     try:
+#         email = "unidentified"
+#         email = new_profile_data.get("email")
+#         return execute_db_action(db_action)
+#     except Exception as db_e:
+#         print(
+#             f"Error inserting extracted link into DB for {email}. Link: {link}\nDB Error: {db_e}"
+#         )
 
 
 def add_billing(driver, new_profile_data, card_details_dict):
@@ -9826,62 +9827,62 @@ def share_premium(new_profile_data):
             pass
 
 
-def get_share_link(driver, new_profile_data):
+# def get_share_link(driver, new_profile_data):
 
-    try:
-        driver.get("https://account.microsoft.com/services/microsoft365/details")
-        time.sleep(2)
-        email_address = new_profile_data.get("email").strip()
-        current_status = "clicking share button"
-        SHARE_ELEMENT = (
-            By.CSS_SELECTOR,
-            'button[aria-label="Share subscription"]',
-        )
+#     try:
+#         driver.get("https://account.microsoft.com/services/microsoft365/details")
+#         time.sleep(2)
+#         email_address = new_profile_data.get("email").strip()
+#         current_status = "clicking share button"
+#         SHARE_ELEMENT = (
+#             By.CSS_SELECTOR,
+#             'button[aria-label="Share subscription"]',
+#         )
 
-        COPY_BUTTON_ELEMENT = (
-            By.CSS_SELECTOR,
-            'button[aria-label="Copy link"]',
-        )
+#         COPY_BUTTON_ELEMENT = (
+#             By.CSS_SELECTOR,
+#             'button[aria-label="Copy link"]',
+#         )
 
-        LINK_INPUT_ELEMENT = (
-            By.CSS_SELECTOR,
-            'input[aria-label="Sharing link"]',
-        )
+#         LINK_INPUT_ELEMENT = (
+#             By.CSS_SELECTOR,
+#             'input[aria-label="Sharing link"]',
+#         )
 
-        share_btn_element = WebDriverWait(driver, wait_time).until(
-            EC.visibility_of_element_located(SHARE_ELEMENT)
-        )
-        # scroll into center view
-        driver.execute_script(
-            "arguments[0].scrollIntoView({block: 'center'});", share_btn_element
-        )
-        time.sleep(1)
+#         share_btn_element = WebDriverWait(driver, wait_time).until(
+#             EC.visibility_of_element_located(SHARE_ELEMENT)
+#         )
+#         # scroll into center view
+#         driver.execute_script(
+#             "arguments[0].scrollIntoView({block: 'center'});", share_btn_element
+#         )
+#         time.sleep(1)
 
-        share_btn_element.click()
-        print(f"{email_address} : Clicked share button")
-        time.sleep(2)
-        current_status = "clicking copy link button"
-        copy_btn_element = WebDriverWait(driver, wait_time).until(
-            EC.visibility_of_element_located(COPY_BUTTON_ELEMENT)
-        )
-        copy_btn_element.click()
-        print(f"{email_address} : Clicked copy link button")
+#         share_btn_element.click()
+#         print(f"{email_address} : Clicked share button")
+#         time.sleep(2)
+#         current_status = "clicking copy link button"
+#         copy_btn_element = WebDriverWait(driver, wait_time).until(
+#             EC.visibility_of_element_located(COPY_BUTTON_ELEMENT)
+#         )
+#         copy_btn_element.click()
+#         print(f"{email_address} : Clicked copy link button")
 
-        time.sleep(5)
-        current_status = "retrieving sharing link"
-        link_input_element = WebDriverWait(driver, wait_time + 40).until(
-            EC.visibility_of_element_located(LINK_INPUT_ELEMENT)
-        )
-        link = link_input_element.get_attribute("value")
-        print(f"{email_address} : Retrieved sharing link: {link}")
-        # store_extracted_link(new_profile_data, link, card_details_dict)
-        time.sleep(4)
+#         time.sleep(5)
+#         current_status = "retrieving sharing link"
+#         link_input_element = WebDriverWait(driver, wait_time + 40).until(
+#             EC.visibility_of_element_located(LINK_INPUT_ELEMENT)
+#         )
+#         link = link_input_element.get_attribute("value")
+#         print(f"{email_address} : Retrieved sharing link: {link}")
+#         # store_extracted_link(new_profile_data, link, card_details_dict)
+#         time.sleep(4)
 
-        print(f"{email_address} : Stored extracted link successfully")
-        return True, link
-    except Exception as E:
-        print(f"{email_address} : Error copying sharing link: {E}")
-        return False, "Error copying sharing link"
+#         print(f"{email_address} : Stored extracted link successfully")
+#         return True, link
+#     except Exception as E:
+#         print(f"{email_address} : Error copying sharing link: {E}")
+#         return False, "Error copying sharing link"
 
 
 def remove_family(new_profile_data):
@@ -10926,6 +10927,18 @@ def delete_message_sb(message_id: str):
         return False
 
 
+def clear_inbox(email_token):
+    try:
+        message_id = None
+        ok, messages = fetch_messages_sb(email_token)
+        for message in messages:
+            message_id = message.get("id")
+            delete_message_sb(message_id)
+    except:
+        pass
+    return True, ""
+
+
 def wait_for_code_sb(email_token, timeout=120, poll_interval=3):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -11065,8 +11078,8 @@ def store_re_extracted_link_sb(new_profile_data, link):
             insert_values,
         )
         cursor.execute(
-            "INSERT INTO familybot_extracted_family_links_history (server_ip, bot_type, date_time, email, pass, recovery, link, country, card_number) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            insert_values_history,
+            "UPDATE familybot_extracted_family_links_history  SET link = %s WHERE email = %s",
+            (link, email),
         )
         conn.commit()
         print(f"{email} : Committed changes for link: {link} into DB")
@@ -11196,45 +11209,70 @@ def remove_family_sb(new_profile_data):
         recovery_email = new_profile_data.get("recovery")
         password = new_profile_data.get("pass")
         status, email_token = get_email_token_sb(recovery_email=recovery_email)
+        clear_inbox(email_token)
         _check_shutdown_requested()
         if not status:
+            new_profile_logger(
+                email_address,
+                "FAIL",
+                "Error getting email token for recovery email",
+            )
             print(f"{email}: Error getting email token for recovery email")
             return False, "Error getting email token for recovery email"
         print(f"{email}: Got email token for recovery email")
         driver.get("https://login.microsoftonline.com/")
         _check_shutdown_requested()
         if not enter_email_sb(driver, email):
+            new_profile_logger(
+                email_address,
+                "FAIL",
+                "Error entering email",
+            )
             print(f"{email}: Failed to enter email")
             return False
         if not click_next_button_sb(driver):
+            new_profile_logger(email_address, "FAIL", "Error clicking next button")
             print(f"{email}: Failed to click next button")
             return False
         time.sleep(2)
         _check_shutdown_requested()
         if not enter_recovery_email_2_sb(driver, recovery_email):
+            new_profile_logger(email_address, "FAIL", "Error entering recovery email")
             print(f"{email}: Failed to enter recovery email")
             return False
         time.sleep(2)
         if not click_send_code_button_sb(driver):
+            new_profile_logger(email_address, "FAIL", "Error clicking send code button")
             print(f"{email}: Failed to click send code button")
             return False
+        clear_inbox(email_token=email_token)
         code_status, code = wait_for_code_sb(email_token=email_token)
         _check_shutdown_requested()
         if not code_status:
+            new_profile_logger(
+                email_address, "FAIL", "Error getting code from recovery email"
+            )
             print(f"{email}: Failed to get code from recovery email")
             return False
         print(f"{email}: Got code from recovery email: {code}")
         _check_shutdown_requested()
         if not enter_code_and_click_next_after_pass_change_sb(driver, code):
+            new_profile_logger(email_address, "FAIL", "Error entering code")
             print(f"{email}: Failed to enter code")
             return False
         time.sleep(3)
         _check_shutdown_requested()
         click_stay_signed_in_button_sb(driver)
         time.sleep(3)
-        get_share_link(driver, new_profile_data)
-        return True
+        status, error = get_share_link(driver, new_profile_data)
+        if not status:
+            new_profile_logger(email_address, "FAIL", error)
+            print(f"{email}: Failed to get share link: {error}")
+            return False, error, driver
+        new_profile_logger(email_address, "SUCCESS", "Successfully re-extracted link")
+        return True, "Success"
     except Exception as E:
+        new_profile_logger(email_address, "FAIL", f"Exception error occurred: {E}")
         print(f"{email_address} : Exception error occurred: {E}")
         return False, f"Error occurred: {E}", driver
     finally:
