@@ -11044,11 +11044,13 @@ def remove_from_family_page_sb(driver, new_profile_data):
                 total_start_sharing_buttons = driver.find_elements(OPTION_ELEMET)
             except:
                 print(f"{email_address} : No members found that need start sharing")
-                return True
+                # return True, o
+                total_start_sharing_buttons = []
 
         print(
             f"{email_address} : Found {len(total_start_sharing_buttons)} members that need removal"
         )
+        return True, len(total_start_sharing_buttons)
         time.sleep(1)
         for i in range(len(total_start_sharing_buttons) + 2):
             try:
@@ -11136,12 +11138,12 @@ def execute_db_action(action, retries=5, delay=5):
             attempt += 1
 
 
-def store_re_extracted_link_sb(new_profile_data, link):
+def store_re_extracted_link_sb(new_profile_data, link, n_fahm):
     def db_action():
         email = new_profile_data.get("email")
         recovery_email = new_profile_data.get("recovery")
         password = new_profile_data.get("pass")
-        times_used = 0
+        times_used = n_fahm
         conn = mysql.connector.connect(
             host=DB_HOST,
             user=DB_USER,
@@ -11203,7 +11205,7 @@ def store_re_extracted_link_sb(new_profile_data, link):
         )
 
 
-def get_share_link(driver, new_profile_data):
+def get_share_link(driver, new_profile_data, n_fahm):
     try:
         driver.get("https://account.microsoft.com/services/microsoft365/details")
         time.sleep(2)
@@ -11232,7 +11234,7 @@ def get_share_link(driver, new_profile_data):
         )
         link = link_input_element.get_attribute("value")
         print(f"{email_address} : Retrieved sharing link: {link}")
-        if not store_re_extracted_link_sb(new_profile_data, link):
+        if not store_re_extracted_link_sb(new_profile_data, link, n_fahm):
             print(f"{email_address} : Error updating removal status in database")
             return False, "Error updating removal status in database", driver
         else:
@@ -11370,13 +11372,13 @@ def remove_family_sb(new_profile_data):
         _check_shutdown_requested()
         click_stay_signed_in_button_sb(driver)
         time.sleep(3)
-        status = remove_from_family_page_sb(driver, new_profile_data)
+        status, n_fahm = remove_from_family_page_sb(driver, new_profile_data)
         _check_shutdown_requested()
         if not status:
             new_profile_logger(
                 email_address, "FAIL", "Error removing members from family page"
             )
-        status, error = get_share_link(driver, new_profile_data)
+        status, error = get_share_link(driver, new_profile_data, n_fahm)
         if not status:
             new_profile_logger(email_address, "FAIL", error)
             print(f"{email}: Failed to get share link: {error}")
