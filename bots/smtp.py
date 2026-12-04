@@ -3535,7 +3535,7 @@ def run_smtp_bot(app_choice: int = 1):
 
             time.sleep(30)
 
-            if SERVER_IP == "51.91.59.107":
+            if SERVER_IP == "162.35.51.100":
                 update_schedule_smtp_1()
             time.sleep(random.randint(20, 30))
             update_server_status(f"{SMTP_VERSION} - standby")
