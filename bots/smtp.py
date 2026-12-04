@@ -34,8 +34,7 @@ import pandas as pd
 import subprocess
 
 SMTP_VERSION = "v1.8.0"
-# APP2_SERVERS = ["162.19.229.114", "57.129.184.183"]
-# SAMPLE_RECIPIENT_EMAIL
+
 APP2_SERVERS = []
 OLD_SENDERS_SERVERS = [
     "162.19.229.114",
@@ -307,52 +306,13 @@ SMTP_MAILER = {
     ],  # inter2
 }
 
-SAMPLE_RECIPIENT_EMAIL = (
-    SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
-)
+# SAMPLE_RECIPIENT_EMAIL = (
+#     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
+# )
+SAMPLE_RECIPIENT_EMAIL = []
 SAMPLE_RECIPIENT_EMAIL2 = []
 SAMPLE_RECIPIENT_EMAIL3 = []
 SAMPLE_RECIPIENT_EMAIL1 = []
-# if SERVER_IP in ["51.91.59.107"]:
-#     SAMPLE_RECIPIENT_EMAIL += [
-#         "mitestingacc.05@gmail.com",
-#     ]
-
-# elif SERVER_IP in ["162.19.26.195"]:
-#     SAMPLE_RECIPIENT_EMAIL += ["bradley.konsa@gmail.com"]
-
-# elif SERVER_IP in ["51.178.81.140"]:
-#     SAMPLE_RECIPIENT_EMAIL += [
-#         "mitestingacc.03@gmail.com",
-#         "stacash.affiliate@gmail.com",
-#     ]
-
-# elif SERVER_IP in ["164.132.105.244"]:
-#     SAMPLE_RECIPIENT_EMAIL += ["andrewsetup17@gmail.com"]
-
-
-# elif SERVER_IP in ["162.19.26.195"]:
-#     SAMPLE_RECIPIENT_EMAIL += []
-
-# elif SERVER_IP in ["162.19.26.217"]:
-#     SAMPLE_RECIPIENT_EMAIL += [
-#         "marcusfrancis0227@gmail.com",
-#         "mitestingacc.04@gmail.com",
-#     ]
-
-
-# if SERVER_IP in ["51.178.81.140"]:
-#     SAMPLE_RECIPIENT_EMAIL1 = SAMPLE_RECIPIENT_EMAIL
-#     SAMPLE_RECIPIENT_EMAIL2 += [
-#         "marcusfrancis0227@gmail.com",
-#         "mitestingacc.04@gmail.com",
-#     ]
-# SAMPLE_RECIPIENT_EMAIL3 +=
-
-# else:
-SAMPLE_RECIPIENT_EMAIL1 = SAMPLE_RECIPIENT_EMAIL
-SAMPLE_RECIPIENT_EMAIL2 = SAMPLE_RECIPIENT_EMAIL
-SAMPLE_RECIPIENT_EMAIL3 = SAMPLE_RECIPIENT_EMAIL
 
 NEW_TEST = [
     "164.132.106.191",
@@ -1989,27 +1949,21 @@ def process_account_batch(
             if state.batch_round == 0:
                 if mess_num == 0:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
                     label = "warmup-m1"
                 elif mess_num == 1:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
                     label = "warmup-m2"
                 else:
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
                     batch_size = SUBSEQUENT_BATCH_BCC
                     label = "warmup-m3"
             else:
                 if mess_num == 0:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL1
                     label = f"b{state.batch_round + 1}-m1"
                 elif mess_num == 1:
                     batch_size = SUBSEQUENT_BATCH_BCC
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL2
                     label = f"b{state.batch_round + 1}-m2"
                 else:
-                    # SAMPLE_RECIPIENT_EMAIL = SAMPLE_RECIPIENT_EMAIL3
                     batch_size = SUBSEQUENT_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m3"
 
@@ -3275,11 +3229,6 @@ def _main_batches(
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
 
-    SAMPLE_RECIPIENT_EMAIL = (
-        SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
-    )
-    link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
-    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     log(f"Loaded content and test mail: {test_mail}")
@@ -3603,11 +3552,3 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
-
-
-# main_batches(
-#     batch_number=1,
-#     app_choice=1,
-#     signal_timestamp=datetime.now(UTC) + timedelta(minutes=3),
-#     part=1,
-# )
