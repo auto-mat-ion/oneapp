@@ -3094,11 +3094,11 @@ def _main_batches(
     BATCH_NUMBER = str(batch_number)
     print(f"Selected batch: {BATCH_NUMBER}")
     if SERVER_IP in OLD_SENDERS_SERVERS:
-        SUBSEQUENT_BATCHES = 12
+        SUBSEQUENT_BATCHES = 4
     else:
-        SUBSEQUENT_BATCHES = 12
+        SUBSEQUENT_BATCHES = 4
 
-    EMAIL_ROUNDS = 1
+    EMAIL_ROUNDS = 3
 
     time.sleep(5)
 
