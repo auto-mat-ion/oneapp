@@ -1785,9 +1785,8 @@ def process_account_batch_looper(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
-
+    h, link, subj, body = content.get()
     for mess_num in range(EMAIL_ROUNDS):
-        h, link, subj, body = content.get()
         result = process_account_batch(
             state,
             recipients,
