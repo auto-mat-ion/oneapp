@@ -79,7 +79,7 @@ COUNTRY = str(_EMAIL_SENDER_SETTINGS.get("COUNTRY", "")).strip()
 
 APP_SETTINGS = _load_settings().get("app")
 SERVER_IP = get_server_ip()
-# SERVER_IP = "162.35.51.100"
+# SERVER_IP = "57.129.184.183"
 BOT_TYPE = "email_sender"
 BATCH_NUMBER: Optional[str] = None
 SENDER_APP = 1
@@ -214,10 +214,7 @@ SMTP_MAILER = {
 SAMPLE_RECIPIENT_EMAIL = (
     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
 )
-# SAMPLE_RECIPIENT_EMAIL = []
-SAMPLE_RECIPIENT_EMAIL2 = []
-SAMPLE_RECIPIENT_EMAIL3 = []
-SAMPLE_RECIPIENT_EMAIL1 = []
+
 
 NEW_TEST = [
     "164.132.106.191",
@@ -3134,7 +3131,7 @@ def _main_batches(
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
-
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     log(f"Loaded content and test mail: {test_mail}")
