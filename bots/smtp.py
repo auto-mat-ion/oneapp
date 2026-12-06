@@ -215,7 +215,6 @@ SAMPLE_RECIPIENT_EMAIL = (
     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
 )
 
-
 NEW_TEST = [
     "164.132.106.191",
     "164.132.110.218",
@@ -1877,7 +1876,9 @@ def process_account_batch(
                     label = "warmup-m1"
                 else:
                     batch_size = FIRST_BATCH_BCC
-                    label = "warmup-m2"
+                    # label = "warmup-m2"
+                    label = f"warmup-m{mess_num + 1}"
+
             else:
                 if mess_num == 0:
                     batch_size = FIRST_BATCH_BCC
