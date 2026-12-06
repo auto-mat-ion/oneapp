@@ -3144,6 +3144,7 @@ def _main_batches(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
 
     content = ContentManager(content_part, link_part)
+    content.link = ["handasreed.info"]
     run_state["content"] = content
     log(f"Loaded content and test mail: {test_mail}")
 
