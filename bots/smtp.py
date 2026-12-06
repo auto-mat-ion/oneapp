@@ -151,8 +151,8 @@ def _get_cache_bins_table() -> str:
     return "cache_bins2" if SERVER_IP in APP2_SERVERS else "cache_bins"
 
 
-FIRST_BATCH_BCC = 5
-FIRST_BATCH_BCC_LOWER = 4
+FIRST_BATCH_BCC = 9
+FIRST_BATCH_BCC_LOWER = 8
 SUBSEQUENT_BATCH_BCC = 9
 SUBSEQUENT_BATCH_BCC_LOWER = 8
 MAX_CONCURRENT_BATCHES = int(_EMAIL_SENDER_SETTINGS.get("MAX_CONCURRENT_BATCHES", 1))
@@ -214,7 +214,7 @@ SMTP_MAILER = {
 SAMPLE_RECIPIENT_EMAIL = (
     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
 )
-SAMPLE_RECIPIENT_EMAIL = []
+# SAMPLE_RECIPIENT_EMAIL = []
 SAMPLE_RECIPIENT_EMAIL2 = []
 SAMPLE_RECIPIENT_EMAIL3 = []
 SAMPLE_RECIPIENT_EMAIL1 = []
@@ -1785,8 +1785,9 @@ def process_account_batch_looper(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
-    h, link, subj, body = content.get()
+
     for mess_num in range(EMAIL_ROUNDS):
+        h, link, subj, body = content.get()
         result = process_account_batch(
             state,
             recipients,
@@ -1853,47 +1854,39 @@ def process_account_batch(
         if SERVER_IP in OLD_SENDERS_SERVERS:
             if state.batch_round == 0:
                 if mess_num == 0:
-                    batch_size = random.randint(
-                        SUBSEQUENT_BATCH_BCC_LOWER, SUBSEQUENT_BATCH_BCC
-                    )
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = "warmup-m1"
                 elif mess_num == 1:
-                    batch_size = random.randint(
-                        SUBSEQUENT_BATCH_BCC_LOWER, SUBSEQUENT_BATCH_BCC
-                    )
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = "warmup-m2"
                 else:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = "warmup-m3"
             else:
                 if mess_num == 0:
-                    batch_size = random.randint(
-                        SUBSEQUENT_BATCH_BCC_LOWER, SUBSEQUENT_BATCH_BCC
-                    )
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m1"
                 elif mess_num == 1:
-                    batch_size = random.randint(
-                        SUBSEQUENT_BATCH_BCC_LOWER, SUBSEQUENT_BATCH_BCC
-                    )
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m2"
                 else:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = SUBSEQUENT_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m3"
 
         else:
             if state.batch_round == 0:
                 if mess_num == 0:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = FIRST_BATCH_BCC
                     label = "warmup-m1"
                 else:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = FIRST_BATCH_BCC
                     label = "warmup-m2"
             else:
                 if mess_num == 0:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = FIRST_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m1"
                 else:
-                    batch_size = random.randint(FIRST_BATCH_BCC_LOWER, FIRST_BATCH_BCC)
+                    batch_size = FIRST_BATCH_BCC
                     label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
         batch = recipients.get_batch(batch_size)
@@ -3093,11 +3086,11 @@ def _main_batches(
     BATCH_NUMBER = str(batch_number)
     print(f"Selected batch: {BATCH_NUMBER}")
     if SERVER_IP in OLD_SENDERS_SERVERS:
-        SUBSEQUENT_BATCHES = 4
+        SUBSEQUENT_BATCHES = 12
     else:
-        SUBSEQUENT_BATCHES = 4
+        SUBSEQUENT_BATCHES = 12
 
-    EMAIL_ROUNDS = 3
+    EMAIL_ROUNDS = 1
 
     time.sleep(5)
 
@@ -3143,7 +3136,6 @@ def _main_batches(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
 
     content = ContentManager(content_part, link_part)
-    content.link = ["handasreed.info"]
     run_state["content"] = content
     log(f"Loaded content and test mail: {test_mail}")
 
