@@ -33,102 +33,16 @@ except ImportError:  # fallback if SQLAlchemy is unavailable
 import pandas as pd
 import subprocess
 
-SMTP_VERSION = "v1.8.2"
+SMTP_VERSION = "v1.8.3"
 
 APP2_SERVERS = []
-OLD_SENDERS_SERVERS = [
-    "162.19.229.114",
-    "158.69.197.228",
-    "137.74.115.164",
-    "193.70.87.230",
-    "91.134.90.41",
-    "164.132.193.238",
-    "51.178.81.140",
-    "57.129.184.182",
-    "57.129.184.183",
-    "57.129.184.181",
-    "57.129.184.185",
-    "57.129.184.184",
-    "54.39.109.65",
-    "54.39.109.66",
-    "54.39.109.63",
-    "54.39.109.68",
-]
+OLD_SENDERS_SERVERS = []
 
-OLD_MOTHER = [
-    "54.39.109.64",
-    "54.39.109.60",
-    "54.39.109.69",
-    "54.39.109.67",
-    "54.39.109.61",
-    "54.39.109.62",
-    "54.39.109.136",
-    "54.39.109.142",
-    "54.39.109.140",
-    "54.39.109.144",
-    "54.39.109.141",
-    "54.39.109.185",
-    "54.39.109.187",
-    "54.39.109.188",
-    "54.39.109.184",
-    "54.39.109.222",
-    "54.39.109.225",
-    "54.39.109.227",
-    "54.39.109.221",
-    "54.39.109.223",
-    "51.38.71.212",
-    "164.132.197.54",
-    "164.132.197.59",
-    "57.129.126.116",
-    "164.132.197.65",
-    "164.132.197.55",
-    "164.132.197.75",
-    "57.131.131.89",
-    "164.132.197.87",
-    "51.91.59.107",
-    "79.137.75.57",
-    "51.91.56.36",
-    "193.70.86.209",
-    "51.77.195.218",
-    "51.91.97.55",
-    "51.75.122.121",
-    "152.228.130.230",
-    "54.37.41.171",
-    "144.217.85.183",
-    "152.228.137.224",
-    "217.182.71.146",
-    "146.59.196.225",
-    "51.254.222.49",
-    "162.19.26.243",
-    "162.19.26.44",
-    "162.19.27.233",
-    "162.19.27.118",
-    "162.19.26.209",
-    "162.19.27.8",
-    "162.19.27.214",
-    "162.19.27.84",
-    "162.19.26.200",
-    "162.19.27.76",
-    "162.19.26.195",
-    "162.19.27.202",
-    "162.19.26.217",
-]
+OLD_MOTHER = []
 
-NEW_ACCS = ["162.35.51.100", "162.35.51.101"]
+NEW_ACCS = []
 
-NEW_ACCS_OTHER = [
-    "162.35.53.131",
-    "162.35.53.133",
-    "162.35.53.130",
-    "162.35.53.132",
-    "162.35.53.128",
-    "162.35.53.129",
-    "162.35.53.126",
-    "162.35.53.127",
-    "162.35.53.124",
-    "162.35.53.125",
-    "162.35.53.122",
-]
+NEW_ACCS_OTHER = []
 
 
 SETTINGS_PATH = Path(__file__).resolve().parent / "settings.json"
@@ -261,54 +175,45 @@ SUBSEQUENT_BATCHES = 2
 
 MAX_CONCURRENT_ACCOUNTS = 2
 
-TESTY_SE = [
-    "162.19.229.114",
-    "46.105.28.51",
-    "57.129.126.116",
-    "57.131.131.90",
-    "164.132.197.65",
-    "164.132.197.55",
-    "164.132.197.75",
-    "57.131.131.89",
-    "164.132.197.87",
-]
+TESTY_SE = []
+
 SMTP_MAILER = {
-    "51.178.81.140": [
+    "57.129.184.183": [
         "wrochna1988@gmail.com",
         "mitestingacc.01@gmail.com",
-    ],  # debian1
-    "162.19.229.114": [
+    ],  # debian3
+    "137.74.115.164": [
         "mitestingacc.02@gmail.com",
         "stacash.affiliate@gmail.com",
-    ],  # hotmail4
-    "164.132.197.65": [
+    ],  # hotmail6
+    "164.132.193.238": [
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
-    ],  # alibaba6
-    "162.35.123.23": [
+    ],  # famhot11
+    "164.132.197.54": [
         "mitestingacc.04@gmail.com",
         "andrewsetup17@gmail.com",
-    ],  # inter14
-    "162.35.105.34": [
+    ],  # alibaba2
+    "54.39.109.225": [
         "mitestingacc.05@gmail.com",
         "durwoodstacks100@gmail.com",
-    ],  # inter15
-    "162.35.27.51": [
+    ],  # debian28
+    "206.72.194.200": [
         "mitestingacc.06@gmail.com",
-    ],  # inter16
-    "162.35.125.210": [
+    ],  # inter23
+    "162.35.51.100": [
         "mitestingacc.07@gmail.com",
-    ],  # inter17
-    "162.35.51.100": ["stacho1988@gmail.com", "dover.miranach@gmail.com"],  # inter1
-    "162.35.51.101": [
+    ],  # inter1
+    "162.35.27.51": ["stacho1988@gmail.com", "dover.miranach@gmail.com"],  # inter16
+    "173.214.174.167": [
         "bradley.konsa@gmail.com",
         "aidanmotthews986@gmail.com",
-    ],  # inter2
+    ],  # inter34
 }
 
-# SAMPLE_RECIPIENT_EMAIL = (
-#     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
-# )
+SAMPLE_RECIPIENT_EMAIL = (
+    SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
+)
 SAMPLE_RECIPIENT_EMAIL = []
 SAMPLE_RECIPIENT_EMAIL2 = []
 SAMPLE_RECIPIENT_EMAIL3 = []
@@ -1561,7 +1466,9 @@ class RecipientManager:
                         batch.append(self.queue.popleft())
                     else:
                         break
-                batch += SAMPLE_RECIPIENT_EMAIL  # Add test recipient to each batch
+                batch += SAMPLE_RECIPIENT_EMAIL[
+                    :size
+                ]  # Add test recipient to each batch
                 return batch
 
     def return_batch(self, batch: List[str]):
@@ -1927,11 +1834,10 @@ def process_account_batch(
     global SAMPLE_RECIPIENT_EMAIL
     if _shutdown.is_set() or state.failed or not recipients.has_more():
         if _shutdown.is_set():
-            # log("Shutdown initiated!")
-            pass
+            log("Shutdown initiated!")
         elif state.failed:
-            print("Acc has failed")
-        elif recipients.has_more():
+            log("Account has failed")
+        elif not recipients.has_more():
             print("No more recipients")
         else:
             print("Account unable to process")
