@@ -3132,7 +3132,7 @@ def _main_batches(
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
-    # SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     log(f"Loaded content and test mail: {test_mail}")
