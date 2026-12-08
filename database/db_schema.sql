@@ -953,3 +953,22 @@ CREATE TABLE
     country VARCHAR(255) NULL,
     fail_reason TEXT NULL
   ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS unknown_senders_accounts (
+    email_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
+    email VARCHAR(145) NULL,
+    pass VARCHAR(145) NULL,
+    recovery VARCHAR(145) NULL,
+    country VARCHAR(154) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS scraper_input_txt (
+    txt_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
+    uploader_server_name VARCHAR(100) NULL,
+    txt_file LONGBLOB NULL
+  ) ENGINE = InnoDB;

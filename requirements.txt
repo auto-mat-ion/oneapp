@@ -16,3 +16,6 @@ inputimeout
 wonderwords
 adspower
 google-genai
+langdetect
+beautifulsoup4
+dnspython

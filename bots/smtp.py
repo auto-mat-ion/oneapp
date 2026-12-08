@@ -131,6 +131,52 @@ def update():
     return True
 
 
+_website_scanner_process = None
+
+
+def _set_scrper_status(status: str):
+    try:
+        status_path = (
+            Path(__file__).resolve().parent.parent / "web_scanner" / "status.txt"
+        )
+        status_path.parent.mkdir(parents=True, exist_ok=True)
+        status_path.write_text(status, encoding="utf-8")
+    except Exception as exc:
+        log(f"Failed to set scraper status to '{status}': {exc}")
+
+
+def start_scrper():
+    _set_scrper_status("START")
+
+
+def stop_scrper():
+    _set_scrper_status("STOP")
+
+
+def run_website_scanner():
+    global _website_scanner_process
+    scanner_dir = Path(__file__).resolve().parent.parent / "web_scanner"
+    scanner_script = scanner_dir / "website_scanner.py"
+    if not scanner_script.is_file():
+        print(f"Website scanner not found: {scanner_script}")
+        return False
+    if _website_scanner_process and _website_scanner_process.poll() is None:
+        return True
+    start_scrper()
+    try:
+        _website_scanner_process = subprocess.Popen(
+            [sys.executable, str(scanner_script)],
+            cwd=scanner_dir,
+            creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0,
+            start_new_session=os.name != "nt",
+        )
+    except OSError as exc:
+        stop_scrper()
+        print(f"Could not start website scanner: {exc}")
+        return False
+    return True
+
+
 def _get_sender_accounts_table() -> str:
     return "sender2_input_accounts" if SENDER_APP == 2 else "sender_input_accounts"
 
@@ -3396,6 +3442,18 @@ def run_smtp_bot(app_choice: int = 1):
         return
 
     print("Starting SMTP bot runner.")
+    scraper_started = False
+    scraper_stopping = False
+
+    def request_scraper_stop():
+        nonlocal scraper_started, scraper_stopping
+        stop_scrper()
+        scraper_stopping = bool(
+            _website_scanner_process and _website_scanner_process.poll() is None
+        )
+        if not scraper_stopping:
+            scraper_started = False
+
     while True:
         if _shutdown.is_set():
             log("Clearing shutdown state and waiting for next signal.")
@@ -3406,8 +3464,16 @@ def run_smtp_bot(app_choice: int = 1):
         batch_number = 1
         signal_time = None
         while True:
+            if scraper_stopping and (
+                not _website_scanner_process
+                or _website_scanner_process.poll() is not None
+            ):
+                scraper_started = False
+                scraper_stopping = False
+
             active, data = get_action_status()
             if active:
+                request_scraper_stop()
                 batch_value = data.get("batch_number")
                 if str(batch_value).strip().lower() == "update":
                     update_server_status("Update signal received. Updating...")
@@ -3429,6 +3495,7 @@ def run_smtp_bot(app_choice: int = 1):
 
             scheduler_signal = get_due_smtp_schedule()
             if scheduler_signal.get("status"):
+                request_scraper_stop()
                 if SERVER_IP in OLD_SENDERS_SERVERS:
                     batch_number = scheduler_signal.get("batch")
                 else:
@@ -3436,6 +3503,10 @@ def run_smtp_bot(app_choice: int = 1):
                 part = 1
                 signal_time = scheduler_signal.get("signal_timestamp")
                 break
+
+            if not scraper_started:
+                scraper_started = run_website_scanner()
+                log(f"Website scanner started: {scraper_started}")
 
             time.sleep(30)
 
