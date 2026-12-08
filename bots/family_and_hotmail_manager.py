@@ -10,6 +10,8 @@ import mysql.connector
 
 import sys
 
+from streamlit import status
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from utils.server_ip_helper import get_server_ip
@@ -285,7 +287,7 @@ def keep_alive(retries=5, delay=3, current_action="waiting for signal"):
 def runner():
     """Poll for a server action and run the requested bot."""
     from bots.familybot import run_familybot, run_family_link_extractor
-    from bots.hotmailbot import run_hotmailbot
+    from bots.hotmailbot import run_hotmailbot, run_hotmailbot_app2
     from bots.alibaba import run_process_first_pending_url
     from bots.hotmailbot2 import run_hotmailbot2
 
@@ -355,6 +357,24 @@ def runner():
                 f"Signal received: {action} for country: {country}\n ============================================================================="
             )
             result = run_hotmailbot(country)
+            current_action = (
+                "No more links, waiting for signal"
+                if result == "NO_LINKS"
+                else "waiting for signal"
+            )
+            keep_alive(current_action=current_action)
+            print(
+                f"Hotmailbot finished for country: {country}\n ============================================================================="
+            )
+            print(
+                "\n\n============================================================================\nWaiting for a signal..."
+            )
+
+        if status and action == "run_hotmailbot_new_app":
+            print(
+                f"Signal received: {action} for country: {country}\n ============================================================================="
+            )
+            result = run_hotmailbot_app2(country)
             current_action = (
                 "No more links, waiting for signal"
                 if result == "NO_LINKS"
