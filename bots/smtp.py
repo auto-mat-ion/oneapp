@@ -150,6 +150,8 @@ def start_scrper():
 
 
 def stop_scrper():
+    global _website_scanner_process
+    _website_scanner_process = None
     _set_scrper_status("STOP")
 
 
@@ -163,13 +165,22 @@ def run_website_scanner():
     if _website_scanner_process and _website_scanner_process.poll() is None:
         return True
     start_scrper()
+    linux_server = is_linux_server()
     try:
-        _website_scanner_process = subprocess.Popen(
-            [sys.executable, str(scanner_script)],
-            cwd=scanner_dir,
-            creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0,
-            start_new_session=os.name != "nt",
-        )
+        if linux_server:
+            _website_scanner_process = subprocess.Popen(
+                [sys.executable, str(scanner_script)],
+                cwd=scanner_dir,
+                start_new_session=True,
+                close_fds=True,
+            )
+        else:
+            _website_scanner_process = subprocess.Popen(
+                [sys.executable, str(scanner_script)],
+                cwd=scanner_dir,
+                creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0,
+                start_new_session=os.name != "nt",
+            )
     except OSError as exc:
         stop_scrper()
         print(f"Could not start website scanner: {exc}")
@@ -3459,6 +3470,9 @@ def run_smtp_bot(app_choice: int = 1):
             log("Clearing shutdown state and waiting for next signal.")
             _clear_shutdown_state()
         _clear_shutdown_state()
+
+        scraper_started = False
+        scraper_stopping = False
 
         log("Waiting for SMTP run signal...")
         batch_number = 1
