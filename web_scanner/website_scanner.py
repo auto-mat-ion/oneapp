@@ -2267,6 +2267,7 @@ def main():
                     )
                 else:
                     print("input.txt now contains unfinished domains.", flush=True)
+                time.sleep(30)  # Allow final output to flush before exit
 
 
 if __name__ == "__main__":
