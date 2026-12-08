@@ -4279,9 +4279,7 @@ def all_done_page(driver):
         success_element = WebDriverWait(driver, wait_time).until(
             EC.visibility_of_element_located(SUCCESS_LABEL_ELEMENT)
         )
-        if success_element.text.lower().startswith(
-            "you're now signed in to outlook oauth app"
-        ):
+        if success_element.text.lower().startswith("you're now signed in to"):
             return True
         else:
             return False
@@ -4520,14 +4518,7 @@ def entire_smtp_process(driver, new_profile_data):
             )
 
         _check_shutdown_requested()
-        # if enter_password(driver=driver, password=password):
-        #     # print(f"{email_address}: Error entering password")
 
-        #     if not click_password_next_button(driver=driver):
-        #         print(
-        #             f"{email_address}: Error clicking next button after entering password"
-        #         )
-        #         return False, "Error clicking next button after entering password"
         recovery = new_profile_data.get("recovery_email")
         email_token = new_profile_data.get("email_token")
         if enter_password(driver=driver, password=password):
