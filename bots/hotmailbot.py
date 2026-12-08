@@ -174,6 +174,7 @@ SHUTDOWN_WATCHER_STARTED = False
 SHUTDOWN_WATCHER_STOP = threading.Event()
 SHUTDOWN_WATCHER_THREAD = None
 ACTIVE_DRIVERS = weakref.WeakSet()
+IS_APP_2 = False
 
 
 def _track_driver(driver):
@@ -4307,8 +4308,10 @@ def smtp_accept_access(driver):
 
 
 def load_cache():
+    global IS_APP_2
     try:
         cache = msal.SerializableTokenCache()
+        cache_table = "cache_bins2" if IS_APP_2 else "cache_bins"
 
         def load_action():
             conn = get_db_connection()
@@ -4316,7 +4319,7 @@ def load_cache():
                 raise RuntimeError("Unable to connect to database")
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT cache_bin_file FROM cache_bins WHERE server_ip = %s AND bot_type = %s ORDER BY date_time DESC LIMIT 1",
+                f"SELECT cache_bin_file FROM {cache_table} WHERE server_ip = %s AND bot_type = %s ORDER BY date_time DESC LIMIT 1",
                 (SERVER_IP, BOT_TYPE),
             )
             result = cursor.fetchone()
@@ -4344,6 +4347,7 @@ def save_cache(cache):
             return
 
         serialized_cache = cache.serialize()
+        cache_table = "cache_bins2" if IS_APP_2 else "cache_bins"
 
         def save_action():
             _check_shutdown_requested()
@@ -4352,13 +4356,13 @@ def save_cache(cache):
                 raise RuntimeError("Unable to connect to database")
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT cache_id FROM cache_bins WHERE server_ip = %s AND bot_type = %s",
+                f"SELECT cache_id FROM {cache_table} WHERE server_ip = %s AND bot_type = %s",
                 (SERVER_IP, BOT_TYPE),
             )
             result = cursor.fetchone()
             if result:
                 cursor.execute(
-                    "UPDATE cache_bins SET date_time = %s, cache_bin_file = %s WHERE server_ip = %s AND bot_type = %s",
+                    f"UPDATE {cache_table} SET date_time = %s, cache_bin_file = %s WHERE server_ip = %s AND bot_type = %s",
                     (
                         datetime.now(),
                         serialized_cache.encode("utf-8"),
@@ -4368,7 +4372,7 @@ def save_cache(cache):
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO cache_bins (server_ip, bot_type, date_time, cache_bin_file) VALUES (%s, %s, %s, %s)",
+                    f"INSERT INTO {cache_table} (server_ip, bot_type, date_time, cache_bin_file) VALUES (%s, %s, %s, %s)",
                     (
                         SERVER_IP,
                         BOT_TYPE,
@@ -4479,6 +4483,12 @@ def entire_smtp_process(driver, new_profile_data):
         print(f"{email_address} : Creating app. Getting login url and code")
 
         cache = load_cache()
+        CLIENT_ID = (
+            "fe61e5b1-479a-480d-b45e-636e075bc1d3"
+            if IS_APP_2
+            else "e62beeb7-8a9b-4637-b57f-f8601c0d13f5"
+        )
+
         app = msal.PublicClientApplication(
             CLIENT_ID, authority=AUTHORITY, token_cache=cache
         )
@@ -5330,11 +5340,53 @@ def run_hotmailbot(country=None):
     """
     Creates threads and signs in simultaneously
     """
-    global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED
+    global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED, IS_APP_2
+    IS_APP_2 = False
     if country:
         PREFERRED_SMS_COUNTRY = str(country).lower()
     SHUTDOWN_REQUESTED = False
     PAUSE_REQUESTED = False
+    _start_shutdown_watcher()
+
+    print(
+        f"Starting Hotmailbot for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
+    )
+    while True:
+        if SHUTDOWN_REQUESTED:
+            return True
+
+        status, new_profile_data = get_new_profile_data()
+        if status:
+            if SHUTDOWN_REQUESTED:
+                return True
+            try:
+                _check_shutdown_requested()
+                _, initialize_result = initialize_new_profile(new_profile_data)
+                if initialize_result == "NO_LINK":
+                    current_action = "No more links, waiting for signal"
+                    print(current_action)
+                    keep_alive(current_action=current_action)
+                    return "NO_LINKS"
+            except InterruptedError:
+                return True
+            if SHUTDOWN_REQUESTED:
+                return True
+        else:
+            print("No input emails in database...")
+            return True
+
+
+@_run_lifecycle
+def run_hotmailbot_app2(country=None):
+    """
+    Creates threads and signs in simultaneously
+    """
+    global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED, IS_APP_2
+    if country:
+        PREFERRED_SMS_COUNTRY = str(country).lower()
+    SHUTDOWN_REQUESTED = False
+    PAUSE_REQUESTED = False
+    IS_APP_2 = True
     _start_shutdown_watcher()
 
     print(
