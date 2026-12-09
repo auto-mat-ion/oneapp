@@ -173,16 +173,18 @@ def get_db_config():
     }
 
 
-def get_db_connection():
+def get_db_connection(show_error=True):
     if mysql is None:
-        st.error(
-            "mysql-connector-python is not installed. Install it with `pip install mysql-connector-python`."
-        )
+        if show_error:
+            st.error(
+                "mysql-connector-python is not installed. Install it with `pip install mysql-connector-python`."
+            )
         return None
     try:
         return mysql.connector.connect(**get_db_config())
     except Exception as exc:
-        st.error(f"Unable to connect to database: {exc}")
+        if show_error:
+            st.error(f"Unable to connect to database: {exc}")
         return None
 
 
@@ -5981,6 +5983,263 @@ def render_setting_input(key, value, setting_key):
         )
 
 
+def split_scraper_input(content, server_count):
+    line_starts = [0]
+    position = 0
+    while position < len(content):
+        if content[position] == 13:
+            if position + 1 < len(content) and content[position + 1] == 10:
+                position += 1
+            line_starts.append(position + 1)
+        elif content[position] == 10:
+            line_starts.append(position + 1)
+        position += 1
+    if line_starts[-1] != len(content):
+        line_starts.append(len(content))
+
+    line_total = len(line_starts) - 1
+    base_count, remainder = divmod(line_total, server_count)
+    distribution = []
+    start_line = 0
+    for index in range(server_count):
+        line_count = base_count + (index < remainder)
+        end_line = start_line + line_count
+        byte_start = line_starts[start_line]
+        byte_end = line_starts[end_line]
+        distribution.append(
+            {
+                "start": byte_start,
+                "end": byte_end,
+                "line_count": line_count,
+                "byte_count": byte_end - byte_start,
+            }
+        )
+        start_line = end_line
+    return distribution
+
+
+def get_scraper_server_ips():
+    conn = get_db_connection()
+    if conn is None:
+        return None, "Unable to connect to database."
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT DISTINCT server_ip
+            FROM oneapp.server_status
+            WHERE server_ip IS NOT NULL AND TRIM(server_ip) <> ''
+            ORDER BY last_uptime
+            """
+        )
+        server_ips = [
+            str(row[0]).strip()
+            for row in cursor.fetchall()
+            if row and row[0] and str(row[0]).strip()
+        ]
+        if not server_ips:
+            return None, "No server IPs were found in oneapp.server_status."
+        return server_ips, ""
+    except Exception as exc:
+        return None, f"Unable to load scraper servers: {exc}"
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def save_scraper_server_input(server_ip, file_chunk):
+    conn = get_db_connection(show_error=False)
+    if conn is None:
+        return False, "Unable to connect to database."
+
+    cursor = None
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT txt_id FROM oneapp.scraper_input_txt "
+            "WHERE server_ip = %s ORDER BY txt_id LIMIT 1",
+            (server_ip,),
+        )
+        if cursor.fetchone():
+            cursor.execute(
+                "UPDATE oneapp.scraper_input_txt "
+                "SET txt_file = %s, date_time = UTC_TIMESTAMP() "
+                "WHERE server_ip = %s",
+                (file_chunk, server_ip),
+            )
+        else:
+            cursor.execute(
+                "INSERT INTO oneapp.scraper_input_txt "
+                "(server_ip, date_time, txt_file) "
+                "VALUES (%s, UTC_TIMESTAMP(), %s)",
+                (server_ip, file_chunk),
+            )
+        conn.commit()
+        return True, ""
+    except Exception as exc:
+        try:
+            conn.rollback()
+        except Exception as rollback_exc:
+            return (
+                False,
+                f"Unable to save input for {server_ip}: {exc}; "
+                f"rollback failed: {rollback_exc}",
+            )
+        return False, f"Unable to save input for {server_ip}: {exc}"
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def scraper_management():
+    st.header("Scraper")
+    st.subheader("Update input_txt")
+    st.session_state.setdefault("scraper_input_bytes", None)
+    st.session_state.setdefault("scraper_input_distribution", None)
+    st.session_state.setdefault("scraper_uploaded_servers", [])
+
+    with st.form("scraper_input_txt_form"):
+        uploaded_file = st.file_uploader(
+            "Upload a TXT file",
+            type=["txt"],
+            max_upload_size=3072,
+            key="scraper_input_txt_upload",
+        )
+        submitted = st.form_submit_button("Distribute input", type="primary")
+
+    if submitted:
+        if uploaded_file is None:
+            st.warning("Upload a TXT file first.")
+        else:
+            content = uploaded_file.getvalue()
+            if not content.strip():
+                st.error("The uploaded TXT file is empty.")
+            else:
+                with st.spinner("Preparing server distribution..."):
+                    server_ips, message = get_scraper_server_ips()
+                if server_ips:
+                    distribution = split_scraper_input(content, len(server_ips))
+                    st.session_state.scraper_input_bytes = content
+                    st.session_state.scraper_input_distribution = [
+                        {"server_ip": server_ip, **allocation}
+                        for server_ip, allocation in zip(server_ips, distribution)
+                    ]
+                    st.session_state.scraper_uploaded_servers = []
+                else:
+                    st.error(message)
+
+    distribution = st.session_state.scraper_input_distribution
+    if distribution:
+        uploaded_servers = st.session_state.scraper_uploaded_servers
+        preview = [
+            {
+                "server_ip": item["server_ip"],
+                "lines": item["line_count"],
+                "size_bytes": item["byte_count"],
+                "status": "Uploaded"
+                if item["server_ip"] in uploaded_servers
+                else "Pending",
+            }
+            for item in distribution
+        ]
+        distribution_display = st.empty()
+        distribution_display.dataframe(
+            pd.DataFrame(preview),
+            hide_index=True,
+            alt="Per-server scraper input distribution",
+        )
+
+        remaining_count = len(distribution) - len(uploaded_servers)
+        if remaining_count == 0:
+            st.success("All server input files have been uploaded.")
+        elif st.button(
+            "Upload to DB",
+            type="primary",
+            key="upload_scraper_input_to_db",
+        ):
+            total_servers = len(distribution)
+            completed_servers = len(uploaded_servers)
+            progress_fraction = completed_servers / total_servers
+            progress = st.progress(
+                progress_fraction,
+                text=f"{completed_servers}/{total_servers} "
+                f"({progress_fraction * 100:.1f}%)",
+            )
+            max_retries = 3
+            for item in distribution:
+                server_ip = item["server_ip"]
+                if server_ip in uploaded_servers:
+                    continue
+                file_chunk = st.session_state.scraper_input_bytes[
+                    item["start"] : item["end"]
+                ]
+                success = False
+                message = ""
+                for attempt in range(max_retries + 1):
+                    progress_fraction = completed_servers / total_servers
+                    progress.progress(
+                        progress_fraction,
+                        text=(
+                            f"{completed_servers}/{total_servers} "
+                            f"({progress_fraction * 100:.1f}%) - "
+                            f"Uploading {server_ip} "
+                            f"(attempt {attempt + 1}/{max_retries + 1})"
+                        ),
+                    )
+                    success, message = save_scraper_server_input(server_ip, file_chunk)
+                    if success:
+                        break
+                    if attempt < max_retries:
+                        time.sleep(1)
+                if not success:
+                    st.error(
+                        f"Upload failed for {server_ip} after "
+                        f"{max_retries + 1} attempts: {message}"
+                    )
+                    break
+                uploaded_servers.append(server_ip)
+                completed_servers += 1
+                for row in preview:
+                    if row["server_ip"] == server_ip:
+                        row["status"] = "Uploaded"
+                        break
+                distribution_display.dataframe(
+                    pd.DataFrame(preview),
+                    hide_index=True,
+                    alt="Per-server scraper input distribution",
+                )
+                progress_fraction = completed_servers / total_servers
+                progress.progress(
+                    progress_fraction,
+                    text=(
+                        f"{completed_servers}/{total_servers} "
+                        f"({progress_fraction * 100:.1f}%)"
+                    ),
+                )
+            if len(uploaded_servers) == len(distribution):
+                st.success("All server input files have been uploaded.")
+            else:
+                st.warning(
+                    "Upload paused. Click Upload to DB to resume pending servers."
+                )
+
+
 def database_management():
     """Dedicated page for all database operations"""
     st.header("Database Management")
@@ -6005,8 +6264,14 @@ def database_management():
     st.divider()
 
     # Create tabs for different operations
-    tab1, tab2, tab3, tab4 = st.tabs(
-        ["🆕 Create Database", "📊 Update Schema", "💾 Backup", "⬇️ Download CSVs"]
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+        [
+            "🆕 Create Database",
+            "📊 Update Schema",
+            "💾 Backup",
+            "⬇️ Download CSVs",
+            "📋 New App Inventory",
+        ]
     )
 
     with tab3:
@@ -6246,6 +6511,168 @@ def database_management():
                     "No manualbot undistributed emails found after filtering distributed tables."
                 )
 
+    with tab5:
+        st.subheader("New App Email Inventory")
+        inventory_key = "new_app_email_inventory"
+        cache_bin_key = "new_app_combined_cache_bin"
+
+        if inventory_key not in st.session_state:
+            st.session_state[inventory_key] = pd.DataFrame(
+                columns=["email", "date_time", "password", "recovery_email"]
+            )
+        if cache_bin_key not in st.session_state:
+            st.session_state[cache_bin_key] = None
+
+        if st.button("Load email inventory", key="load_new_app_email_inventory"):
+            st.session_state[inventory_key] = pd.DataFrame(
+                columns=["email", "date_time", "password", "recovery_email"]
+            )
+            st.session_state[cache_bin_key] = None
+            conn = get_db_connection()
+
+            if conn is None:
+                st.error("Unable to connect to database")
+            else:
+                cursor = None
+                with st.spinner("Loading cache email inventory from the database..."):
+                    progress = st.progress(0, text="Reading cache-bin rows...")
+                    try:
+                        cursor = conn.cursor()
+                        cursor.execute("SELECT cache_bin_file FROM cache_bins2")
+                        cache_rows = cursor.fetchall()
+                        cache_emails = set()
+                        combined_cache_data = {}
+                        parsed_cache_bins = 0
+                        progress_step = max(1, len(cache_rows) // 100)
+
+                        for index, row in enumerate(cache_rows, start=1):
+                            if row and row[0]:
+                                try:
+                                    cache_bin = row[0]
+                                    cache_text = (
+                                        cache_bin.decode("utf-8")
+                                        if isinstance(cache_bin, (bytes, bytearray))
+                                        else str(cache_bin)
+                                    )
+                                    cache_data = json.loads(cache_text)
+                                    if isinstance(cache_data, dict):
+                                        parsed_cache_bins += 1
+                                        accounts = cache_data.get("Account", {})
+                                        if isinstance(accounts, dict):
+                                            for account_info in accounts.values():
+                                                if isinstance(account_info, dict):
+                                                    email = account_info.get("username")
+                                                    if (
+                                                        isinstance(email, str)
+                                                        and email.strip()
+                                                    ):
+                                                        cache_emails.add(email.strip())
+                                        for (
+                                            category,
+                                            category_data,
+                                        ) in cache_data.items():
+                                            if isinstance(category_data, dict):
+                                                combined_cache_data.setdefault(
+                                                    category, {}
+                                                ).update(category_data)
+                                except (
+                                    UnicodeDecodeError,
+                                    json.JSONDecodeError,
+                                    AttributeError,
+                                    TypeError,
+                                ):
+                                    pass
+
+                            if index % progress_step == 0 or index == len(cache_rows):
+                                progress.progress(
+                                    0.8 * index / max(1, len(cache_rows)),
+                                    text=f"Parsed {index} of {len(cache_rows)} cache bins",
+                                )
+
+                        details_by_email = {}
+                        normalized_emails = {email.lower() for email in cache_emails}
+                        if normalized_emails:
+                            placeholders = ",".join("%s" for _ in normalized_emails)
+                            cursor.execute(
+                                "SELECT email_acc, date_time, password, recovery_email "
+                                "FROM accounts_details "
+                                f"WHERE LOWER(email_acc) IN ({placeholders}) "
+                                "ORDER BY date_time DESC, account_id DESC",
+                                tuple(normalized_emails),
+                            )
+                            for (
+                                email,
+                                date_time,
+                                password,
+                                recovery_email,
+                            ) in cursor.fetchall():
+                                if email:
+                                    details_by_email.setdefault(
+                                        email.strip().lower(),
+                                        (date_time, password, recovery_email),
+                                    )
+
+                        if parsed_cache_bins:
+                            st.session_state[cache_bin_key] = json.dumps(
+                                combined_cache_data
+                            ).encode("utf-8")
+                        st.session_state[inventory_key] = pd.DataFrame(
+                            [
+                                {
+                                    "email": email,
+                                    "date_time": details_by_email.get(
+                                        email.lower(), (None, "", "")
+                                    )[0],
+                                    "password": details_by_email.get(
+                                        email.lower(), (None, "", "")
+                                    )[1],
+                                    "recovery_email": details_by_email.get(
+                                        email.lower(), (None, "", "")
+                                    )[2],
+                                }
+                                for email in sorted(cache_emails, key=str.lower)
+                            ],
+                            columns=[
+                                "email",
+                                "date_time",
+                                "password",
+                                "recovery_email",
+                            ],
+                        )
+                        progress.progress(1.0, text="Inventory loaded")
+                    except Exception as exc:
+                        st.error(f"Unable to load email inventory: {exc}")
+                    finally:
+                        if cursor is not None:
+                            cursor.close()
+                        conn.close()
+
+        inventory_df = st.session_state[inventory_key]
+        if st.session_state[cache_bin_key] is not None:
+            st.download_button(
+                label="Download combined cache bin",
+                data=st.session_state[cache_bin_key],
+                file_name=f"cache_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.bin",
+                mime="application/octet-stream",
+            )
+        if not inventory_df.empty:
+            inventory_csv_df = inventory_df.rename(
+                columns={
+                    "password": "pass",
+                    "recovery_email": "recovery",
+                    "date_time": "date",
+                }
+            )[["email", "pass", "recovery", "date"]]
+            st.download_button(
+                label="Download email inventory CSV",
+                data=inventory_csv_df.to_csv(index=False).encode("utf-8"),
+                file_name=f"senders_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.csv",
+                mime="text/csv",
+            )
+            st.write(f"Found {len(inventory_df)} cache email records.")
+        elif st.session_state[inventory_key].empty:
+            st.info("Load the inventory to see cache email addresses and timestamps.")
+
 
 def bot_settings():
     """Manage bot settings from settings.json"""
@@ -6470,6 +6897,8 @@ def main():
         key="sidebar_page_database_management",
     ):
         st.session_state.selected_page = "Database Management"
+    if st.sidebar.button("Scraper", width="stretch", key="sidebar_page_scraper"):
+        st.session_state.selected_page = "Scraper"
 
     st.sidebar.markdown("---")
     st.sidebar.subheader("Manual Sender Bot")
@@ -6707,6 +7136,8 @@ def main():
             stats_page()
         elif st.session_state.selected_page == "Database Management":
             database_management()
+        elif st.session_state.selected_page == "Scraper":
+            scraper_management()
         elif st.session_state.selected_page == "SMTP":
             st.title("SMTP")
 
@@ -7066,6 +7497,7 @@ def main():
                             "run family extractor",
                             "run alibaba",
                             "update",
+                            "run hotmailbot new app",
                         ],
                         key="fhm_preset_action_sel",
                         label_visibility="collapsed",
@@ -7226,6 +7658,8 @@ def main():
                                     formatted_action = "run_familyextractor"
                                 elif action_value == "run alibaba":
                                     formatted_action = "run_alibaba"
+                                elif action_value == "run hotmailbot new app":
+                                    formatted_action = "run_hotmailbot_new_app"
                                 else:
                                     continue
 
