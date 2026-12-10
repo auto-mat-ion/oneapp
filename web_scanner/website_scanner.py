@@ -32,6 +32,10 @@ import dns.resolver
 from bs4 import BeautifulSoup
 from langdetect import DetectorFactory, LangDetectException, detect_langs
 
+import platform
+import signal
+
+
 DetectorFactory.seed = 0
 BASE = Path(__file__).resolve().parent
 RESULTS_DIR = BASE
@@ -2030,7 +2034,7 @@ def run_scan(completed_db):
         )
 
 
-def remove_completed_input(completed_db):
+def remove_completed_input_orr(completed_db):
     source = BASE / "input.txt"
     if not source.exists():
         return
@@ -2110,6 +2114,243 @@ def remove_completed_input(completed_db):
             )
             temporary = None
             raise
+        print(
+            f"\nInput cleanup finished: {removed:,} lines removed in {time.monotonic() - started:.1f}s.",
+            flush=True,
+        )
+    finally:
+        if temporary and temporary.exists():
+            temporary.unlink()
+
+
+def _get_locking_pids_windows(abs_path: str) -> list[tuple[int, str]]:
+    import ctypes
+    from ctypes import wintypes
+
+    rstrtmgr = ctypes.windll.rstrtmgr
+    ERROR_MORE_DATA = 234
+    CCH_RM_MAX_APP_NAME = 255
+    CCH_RM_MAX_SVC_NAME = 63
+
+    class RM_UNIQUE_PROCESS(ctypes.Structure):
+        _fields_ = [
+            ("dwProcessId", wintypes.DWORD),
+            ("ProcessStartTime", wintypes.FILETIME),
+        ]
+
+    class RM_PROCESS_INFO(ctypes.Structure):
+        _fields_ = [
+            ("Process", RM_UNIQUE_PROCESS),
+            ("strAppName", wintypes.WCHAR * (CCH_RM_MAX_APP_NAME + 1)),
+            ("strServiceShortName", wintypes.WCHAR * (CCH_RM_MAX_SVC_NAME + 1)),
+            ("ApplicationType", wintypes.DWORD),
+            ("AppStatus", wintypes.ULONG),
+            ("TSSessionId", wintypes.DWORD),
+            ("bRestartable", wintypes.BOOL),
+        ]
+
+    session_handle = wintypes.DWORD()
+    session_key = ctypes.create_unicode_buffer(33)
+
+    if rstrtmgr.RmStartSession(ctypes.byref(session_handle), 0, session_key) != 0:
+        return []
+
+    try:
+        file_array = (wintypes.LPCWSTR * 1)(abs_path)
+        if (
+            rstrtmgr.RmRegisterResources(
+                session_handle, 1, file_array, 0, None, 0, None
+            )
+            != 0
+        ):
+            return []
+
+        n_proc_info_needed = wintypes.UINT(0)
+        n_proc_info = wintypes.UINT(0)
+        reboot_reasons = wintypes.DWORD(0)
+
+        res = rstrtmgr.RmGetList(
+            session_handle,
+            ctypes.byref(n_proc_info_needed),
+            ctypes.byref(n_proc_info),
+            None,
+            ctypes.byref(reboot_reasons),
+        )
+        if res != ERROR_MORE_DATA or n_proc_info_needed.value == 0:
+            return []
+
+        n_proc_info.value = n_proc_info_needed.value
+        process_info = (RM_PROCESS_INFO * n_proc_info.value)()
+
+        res = rstrtmgr.RmGetList(
+            session_handle,
+            ctypes.byref(n_proc_info_needed),
+            ctypes.byref(n_proc_info),
+            process_info,
+            ctypes.byref(reboot_reasons),
+        )
+        if res != 0:
+            return []
+
+        return [
+            (process_info[i].Process.dwProcessId, process_info[i].strAppName)
+            for i in range(n_proc_info.value)
+        ]
+    finally:
+        rstrtmgr.RmEndSession(session_handle)
+
+
+def _get_locking_pids_linux(abs_path: str) -> list[tuple[int, str]]:
+    results = []
+    target_real = os.path.realpath(abs_path)
+
+    for entry in os.scandir("/proc"):
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        fd_dir = os.path.join(entry.path, "fd")
+        try:
+            for fd in os.scandir(fd_dir):
+                try:
+                    clean_target = os.readlink(fd.path).removesuffix(" (deleted)")
+                    if os.path.realpath(clean_target) == target_real:
+                        comm_path = os.path.join(entry.path, "comm")
+                        app_name = (
+                            Path(comm_path).read_text().strip()
+                            if os.path.exists(comm_path)
+                            else "unknown"
+                        )
+                        results.append((pid, app_name))
+                        break
+                except OSError:
+                    continue
+        except (PermissionError, FileNotFoundError):
+            continue
+    return results
+
+
+def force_unlock_file(file_path: str) -> None:
+    """Terminates any external process holding a lock on file_path."""
+    abs_path = os.path.abspath(file_path)
+    if not os.path.exists(abs_path):
+        return
+
+    system = platform.system()
+    if system == "Windows":
+        locking_processes = _get_locking_pids_windows(abs_path)
+    elif system == "Linux":
+        locking_processes = _get_locking_pids_linux(abs_path)
+    else:
+        return
+
+    current_pid = os.getpid()
+    for pid, app_name in locking_processes:
+        if pid == current_pid:
+            continue
+        print(f"Stopping locking process: {app_name} (PID: {pid})", flush=True)
+        try:
+            os.kill(pid, signal.SIGTERM)
+            if system != "Windows":
+                time.sleep(0.1)
+                try:
+                    os.kill(pid, 0)
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        except (PermissionError, ProcessLookupError):
+            pass
+
+    if locking_processes:
+        time.sleep(0.3)
+
+
+def remove_completed_input(completed_db):
+    source = BASE / "input.txt"
+    if not source.exists():
+        return
+    completed_count = completed_db.execute("SELECT COUNT(*) FROM completed").fetchone()[
+        0
+    ]
+    if completed_count == 0:
+        print("No saved domains to remove. Input cleanup skipped.", flush=True)
+        return
+
+    completed_set = None
+    if completed_count <= 200000:
+        completed_set = {
+            row[0] for row in completed_db.execute("SELECT website FROM completed")
+        }
+    print(f"Cleaning input: {completed_count:,} saved domains...", flush=True)
+    size = source.stat().st_size
+    removed = checked = 0
+    started = last_update = time.monotonic()
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8-sig",
+            newline="",
+            dir=BASE,
+            prefix="input_remaining_",
+            suffix=".tmp",
+            delete=False,
+        ) as destination:
+            temporary = Path(destination.name)
+            with source.open(encoding="utf-8-sig", newline="") as original:
+                while True:
+                    lines = list(islice(original, 500))
+                    if not lines:
+                        break
+                    sites = [line.strip() for line in lines]
+                    matches_set = completed_set
+                    if matches_set is None:
+                        placeholders = ",".join("?" for _ in sites)
+                        matches_set = {
+                            row[0]
+                            for row in completed_db.execute(
+                                "SELECT website FROM completed WHERE website IN ("
+                                + placeholders
+                                + ")",
+                                sites,
+                            )
+                        }
+                    retained = [
+                        line
+                        for line, site in zip(lines, sites)
+                        if site not in matches_set
+                    ]
+                    destination.writelines(retained)
+                    checked += len(lines)
+                    removed += len(lines) - len(retained)
+                    now = time.monotonic()
+                    if now - last_update >= 1:
+                        percent = min(100, original.buffer.tell() / max(size, 1) * 100)
+                        print(
+                            f"\rCleaning input: {percent:.1f}% | {checked:,} lines checked | "
+                            f"{removed:,} removed | {now - started:.0f}s",
+                            end="",
+                            flush=True,
+                        )
+                        last_update = now
+            destination.flush()
+            os.fsync(destination.fileno())
+
+        # Release any external lock on input.txt and retry briefly if antivirus/sync holds it
+        for attempt in range(5):
+            try:
+                force_unlock_file(str(source))
+                os.replace(temporary, source)
+                break
+            except OSError:
+                if attempt == 4:
+                    print(
+                        f"\nCould not replace input.txt. Remaining domains are preserved in {temporary}.",
+                        flush=True,
+                    )
+                    temporary = None
+                    raise
+                time.sleep(0.5)
+
         print(
             f"\nInput cleanup finished: {removed:,} lines removed in {time.monotonic() - started:.1f}s.",
             flush=True,
