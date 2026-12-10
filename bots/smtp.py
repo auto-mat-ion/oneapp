@@ -155,6 +155,20 @@ def stop_scrper():
     _set_scrper_status("STOP")
 
 
+def clear_webscanner():
+    try:
+        scanner_dir = Path(__file__).resolve().parent.parent / "web_scanner"
+        scanner_script = scanner_dir / "website_scanner.py"
+        if not scanner_dir.is_dir():
+            return
+
+        for path in scanner_dir.rglob("*"):
+            if path != scanner_script and (path.is_file() or path.is_symlink()):
+                path.unlink()
+    except Exception as E:
+        print(f"Ewo big : E")
+
+
 def run_website_scanner():
     global _website_scanner_process
     scanner_dir = Path(__file__).resolve().parent.parent / "web_scanner"
@@ -239,14 +253,14 @@ SMTP_MAILER = {
         "wrochna1988@gmail.com",
         "mitestingacc.01@gmail.com",
     ],  # debian3
-    "137.74.115.164": [
+    "193.70.86.209": [
         "mitestingacc.02@gmail.com",
         "stacash.affiliate@gmail.com",
-    ],  # hotmail6
-    "164.132.193.238": [
+    ],  # smtp4
+    "164.132.197.75164.132.197.75164.132.197.75164.132.197.75164.132.197.75": [
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
-    ],  # famhot11
+    ],  # alibaba8
     "164.132.197.54": [
         "mitestingacc.04@gmail.com",
         "andrewsetup17@gmail.com",
@@ -1561,11 +1575,13 @@ class AccountManager:
 
             try:
                 cursor = conn.cursor()
-                query = (
-                    f"SELECT email, pass, recovery FROM {_get_sender_accounts_table()} "
-                    "WHERE server_ip = %s AND COALESCE(country, '') = %s "
-                )
-                params = [SERVER_IP, COUNTRY]
+                # query = (
+                #     f"SELECT email, pass, recovery FROM {_get_sender_accounts_table()} "
+                #     "WHERE server_ip = %s AND COALESCE(country, '') = %s "
+                # )
+                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a LEFT JOIN oneapp.accounts_details b ON a.email = b.email_acc LEFT JOIN oneapp.familybot_extracted_family_links_history c ON b.premium_mother_email = c.email WHERE (c.date_time > NOW() - INTERVAL 45 DAY) AND a.server_ip = %s "
+
+                params = [SERVER_IP]
                 # if BATCH_NUMBER:
                 #     query += " AND batch = %s "
                 #     params.append(f"batch_{BATCH_NUMBER}")
@@ -3473,6 +3489,7 @@ def run_smtp_bot(app_choice: int = 1):
 
         scraper_started = False
         scraper_stopping = False
+        request_scraper_stop()
 
         log("Waiting for SMTP run signal...")
         batch_number = 1
@@ -3518,9 +3535,11 @@ def run_smtp_bot(app_choice: int = 1):
                 signal_time = scheduler_signal.get("signal_timestamp")
                 break
 
-            if not scraper_started:
-                scraper_started = run_website_scanner()
-                log(f"Website scanner started: {scraper_started}")
+            clear_webscanner()
+            # if not scraper_started:
+            # scraper_started = run_website_scanner()
+
+            log(f"Website scanner started: {scraper_started}")
 
             time.sleep(30)
 
