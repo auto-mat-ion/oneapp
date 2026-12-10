@@ -153,6 +153,7 @@ def stop_scrper():
     global _website_scanner_process
     _website_scanner_process = None
     _set_scrper_status("STOP")
+    time.sleep(60)
 
 
 def clear_webscanner():
