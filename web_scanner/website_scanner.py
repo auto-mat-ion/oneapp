@@ -7,6 +7,7 @@ import csv
 import unicodedata
 import json
 import http.client
+import random
 import re
 import time
 import os
@@ -1522,59 +1523,100 @@ def upload_supplier_results_to_db():
     server_ip = server_ip_path.read_text(encoding="utf-8").strip()
     if not server_ip:
         raise ValueError(f"Server IP is empty in {server_ip_path}.")
+    content = supplier_path.read_bytes()
 
     try:
         import mysql.connector
     except ImportError as error:
         raise RuntimeError("mysql-connector-python is not installed.") from error
 
-    try:
-        connection = mysql.connector.connect(
-            host=os.getenv("DB_HOST", config.get("DB_HOST", "localhost")),
-            user=os.getenv("DB_USER", config.get("DB_USER", "root")),
-            password=os.getenv("DB_PASSWORD", config.get("DB_PASSWORD", "")),
-            database=os.getenv("DB_NAME", config.get("DB_NAME", "oneapp")),
-            charset="utf8mb4",
-            use_unicode=True,
-        )
-    except mysql.connector.Error as error:
-        raise RuntimeError(f"Database connection failed: {error}") from error
+    retryable_errors = {
+        1040,  # Too many connections
+        1205,  # Lock wait timeout
+        1206,  # Lock table full
+        1213,  # Deadlock
+        2002,  # Can't connect to local MySQL server
+        2003,  # Can't connect to MySQL server
+        2006,  # MySQL server has gone away
+        2013,  # Lost connection during query
+        2055,  # Lost connection to MySQL server
+    }
+    max_attempts = 10
+    for attempt in range(1, max_attempts + 1):
+        connection = None
+        cursor = None
+        retry_delay = None
+        try:
+            connection = mysql.connector.connect(
+                host=os.getenv("DB_HOST", config.get("DB_HOST", "localhost")),
+                user=os.getenv("DB_USER", config.get("DB_USER", "root")),
+                password=os.getenv("DB_PASSWORD", config.get("DB_PASSWORD", "")),
+                database=os.getenv("DB_NAME", config.get("DB_NAME", "oneapp")),
+                charset="utf8mb4",
+                use_unicode=True,
+                connection_timeout=15,
+            )
+            cursor = connection.cursor()
+            # This read is non-locking; the update below targets one primary-key row.
+            cursor.execute(
+                "SELECT content_id FROM oneapp.scraper_data "
+                "WHERE server_ip = %s ORDER BY content_id DESC LIMIT 1",
+                (server_ip,),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                cursor.execute(
+                    "UPDATE oneapp.scraper_data "
+                    "SET updated_at = UTC_TIMESTAMP(), suppliers_txt_file = %s "
+                    "WHERE content_id = %s",
+                    (content, existing[0]),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO oneapp.scraper_data "
+                    "(server_ip, updated_at, suppliers_txt_file) "
+                    "VALUES (%s, UTC_TIMESTAMP(), %s)",
+                    (server_ip, content),
+                )
+            connection.commit()
+            print(
+                f"Uploaded {len(content):,} supplier CSV bytes for server {server_ip}.",
+                flush=True,
+            )
+            return
+        except mysql.connector.Error as error:
+            if connection is not None:
+                try:
+                    connection.rollback()
+                except mysql.connector.Error:
+                    pass
+            if error.errno not in retryable_errors or attempt == max_attempts:
+                raise RuntimeError(
+                    f"Database upload failed after {attempt} attempt(s): {error}"
+                ) from error
 
-    cursor = None
-    try:
-        cursor = connection.cursor()
-        cursor.execute(
-            "SELECT content_id FROM oneapp.scraper_data "
-            "WHERE server_ip = %s ORDER BY content_id DESC LIMIT 1",
-            (server_ip,),
-        )
-        existing = cursor.fetchone()
-        content = supplier_path.read_bytes()
-        if existing:
-            cursor.execute(
-                "UPDATE oneapp.scraper_data "
-                "SET updated_at = UTC_TIMESTAMP(), suppliers_txt_file = %s "
-                "WHERE content_id = %s",
-                (content, existing[0]),
+            backoff = min(0.5 * (2 ** (attempt - 1)), 30)
+            delay = backoff + random.uniform(0, 0.5)
+            print(
+                f"Supplier upload for {server_ip} hit transient MySQL error "
+                f"{error.errno}; retrying in {delay:.1f}s "
+                f"({attempt}/{max_attempts - 1} retries used).",
+                flush=True,
             )
-        else:
-            cursor.execute(
-                "INSERT INTO oneapp.scraper_data (server_ip, updated_at, suppliers_txt_file) "
-                "VALUES (%s, UTC_TIMESTAMP(), %s)",
-                (server_ip, content),
-            )
-        connection.commit()
-        print(
-            f"Uploaded {len(content):,} supplier CSV bytes for server {server_ip}.",
-            flush=True,
-        )
-    except mysql.connector.Error as error:
-        connection.rollback()
-        raise RuntimeError(f"Database upload failed: {error}") from error
-    finally:
-        if cursor is not None:
-            cursor.close()
-        connection.close()
+            retry_delay = delay
+        finally:
+            if cursor is not None:
+                try:
+                    cursor.close()
+                except mysql.connector.Error:
+                    pass
+            if connection is not None:
+                try:
+                    connection.close()
+                except mysql.connector.Error:
+                    pass
+        if retry_delay is not None:
+            time.sleep(retry_delay)
 
 
 def check_status():
