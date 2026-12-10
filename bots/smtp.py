@@ -257,7 +257,7 @@ SMTP_MAILER = {
         "mitestingacc.02@gmail.com",
         "stacash.affiliate@gmail.com",
     ],  # smtp4
-    "164.132.197.75164.132.197.75164.132.197.75164.132.197.75164.132.197.75": [
+    "164.132.197.75": [
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
     ],  # alibaba8
@@ -3489,7 +3489,6 @@ def run_smtp_bot(app_choice: int = 1):
 
         scraper_started = False
         scraper_stopping = False
-        request_scraper_stop()
 
         log("Waiting for SMTP run signal...")
         batch_number = 1
@@ -3535,11 +3534,10 @@ def run_smtp_bot(app_choice: int = 1):
                 signal_time = scheduler_signal.get("signal_timestamp")
                 break
 
-            clear_webscanner()
-            # if not scraper_started:
-            # scraper_started = run_website_scanner()
-
-            log(f"Website scanner started: {scraper_started}")
+            # clear_webscanner()
+            if not scraper_started:
+                scraper_started = run_website_scanner()
+                log(f"Website scanner started: {scraper_started}")
 
             time.sleep(30)
 
