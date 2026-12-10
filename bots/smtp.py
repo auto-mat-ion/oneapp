@@ -3511,8 +3511,8 @@ def run_smtp_bot(app_choice: int = 1):
         scraper_started = False
         scraper_stopping = False
 
-        request_scraper_stop()
-        time.sleep(50)
+        # request_scraper_stop()
+        # time.sleep(50)
 
         log("Waiting for SMTP run signal...")
         batch_number = 1
