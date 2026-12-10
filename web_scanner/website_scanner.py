@@ -1507,6 +1507,76 @@ def load_input_txt_from_db():
             temporary.unlink(missing_ok=True)
 
 
+def upload_supplier_results_to_db():
+    supplier_path = RESULTS_DIR / "suppliers_results.csv"
+    if not supplier_path.exists() or not supplier_path.stat().st_size:
+        print("No supplier results CSV to upload.", flush=True)
+        return
+
+    settings_path = BASE.parent / "bots" / "settings.json"
+    server_ip_path = BASE.parent / "utils" / "server_ip"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    config = settings.get("app", {})
+    if not isinstance(config, dict):
+        config = {}
+    server_ip = server_ip_path.read_text(encoding="utf-8").strip()
+    if not server_ip:
+        raise ValueError(f"Server IP is empty in {server_ip_path}.")
+
+    try:
+        import mysql.connector
+    except ImportError as error:
+        raise RuntimeError("mysql-connector-python is not installed.") from error
+
+    try:
+        connection = mysql.connector.connect(
+            host=os.getenv("DB_HOST", config.get("DB_HOST", "localhost")),
+            user=os.getenv("DB_USER", config.get("DB_USER", "root")),
+            password=os.getenv("DB_PASSWORD", config.get("DB_PASSWORD", "")),
+            database=os.getenv("DB_NAME", config.get("DB_NAME", "oneapp")),
+            charset="utf8mb4",
+            use_unicode=True,
+        )
+    except mysql.connector.Error as error:
+        raise RuntimeError(f"Database connection failed: {error}") from error
+
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT content_id FROM oneapp.scraper_data "
+            "WHERE server_ip = %s ORDER BY content_id DESC LIMIT 1",
+            (server_ip,),
+        )
+        existing = cursor.fetchone()
+        content = supplier_path.read_bytes()
+        if existing:
+            cursor.execute(
+                "UPDATE oneapp.scraper_data "
+                "SET updated_at = UTC_TIMESTAMP(), suppliers_txt_file = %s "
+                "WHERE content_id = %s",
+                (content, existing[0]),
+            )
+        else:
+            cursor.execute(
+                "INSERT INTO oneapp.scraper_data (server_ip, updated_at, suppliers_txt_file) "
+                "VALUES (%s, UTC_TIMESTAMP(), %s)",
+                (server_ip, content),
+            )
+        connection.commit()
+        print(
+            f"Uploaded {len(content):,} supplier CSV bytes for server {server_ip}.",
+            flush=True,
+        )
+    except mysql.connector.Error as error:
+        connection.rollback()
+        raise RuntimeError(f"Database upload failed: {error}") from error
+    finally:
+        if cursor is not None:
+            cursor.close()
+        connection.close()
+
+
 def check_status():
     status_path = BASE / "status.txt"
     try:
@@ -2267,6 +2337,10 @@ def main():
                     )
                 else:
                     print("input.txt now contains unfinished domains.", flush=True)
+                try:
+                    upload_supplier_results_to_db()
+                except (OSError, ValueError, RuntimeError) as error:
+                    print(f"Supplier results upload failed: {error}", flush=True)
                 time.sleep(30)  # Allow final output to flush before exit
 
 

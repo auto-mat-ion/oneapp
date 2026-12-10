@@ -6203,10 +6203,14 @@ def scraper_management():
                         ),
                     )
                     success, message = save_scraper_server_input(server_ip, file_chunk)
+
                     if success:
                         break
                     if attempt < max_retries:
-                        time.sleep(1)
+                        time.sleep(20)
+                        input(
+                            f"Retrying upload for {server_ip} (attempt {attempt + 2}/{max_retries + 1})..."
+                        )
                 if not success:
                     st.error(
                         f"Upload failed for {server_ip} after "
@@ -6232,12 +6236,82 @@ def scraper_management():
                         f"({progress_fraction * 100:.1f}%)"
                     ),
                 )
+
+                time.sleep(5)
+
             if len(uploaded_servers) == len(distribution):
                 st.success("All server input files have been uploaded.")
             else:
                 st.warning(
                     "Upload paused. Click Upload to DB to resume pending servers."
                 )
+
+    st.divider()
+    st.subheader("Suppliers")
+    prepared_suppliers_key = "prepared_suppliers_csv"
+    if st.button("Prepare suppliers data", key="prepare_suppliers_data"):
+        st.session_state.pop(prepared_suppliers_key, None)
+        st.session_state.pop("prepared_suppliers_count", None)
+        conn = get_db_connection()
+        if conn is not None:
+            cursor = None
+            with st.spinner("Fetching and combining supplier data..."):
+                try:
+                    cursor = conn.cursor()
+                    cursor.execute(
+                        "SELECT suppliers_txt_file FROM scraper_data "
+                        "WHERE suppliers_txt_file IS NOT NULL "
+                        "ORDER BY server_ip, content_id"
+                    )
+                    supplier_blobs = cursor.fetchall()
+                    headers = []
+                    records = []
+                    for row in supplier_blobs:
+                        if not row or not row[0]:
+                            continue
+                        content = row[0]
+                        if isinstance(content, (bytes, bytearray)):
+                            content = bytes(content).decode("utf-8-sig")
+                        reader = csv.DictReader(io.StringIO(str(content)))
+                        if not reader.fieldnames:
+                            continue
+                        for field in reader.fieldnames:
+                            if field and field not in headers:
+                                headers.append(field)
+                        records.extend(record for record in reader if record)
+
+                    if not headers:
+                        st.warning("No supplier CSV data was found in scraper_data.")
+                    else:
+                        combined = io.StringIO(newline="")
+                        writer = csv.DictWriter(
+                            combined, fieldnames=headers, extrasaction="ignore"
+                        )
+                        writer.writeheader()
+                        writer.writerows(records)
+                        st.session_state[prepared_suppliers_key] = (
+                            combined.getvalue().encode("utf-8-sig")
+                        )
+                        st.session_state["prepared_suppliers_count"] = len(records)
+                except Exception as exc:
+                    st.error(f"Unable to prepare supplier data: {exc}")
+                finally:
+                    if cursor is not None:
+                        cursor.close()
+                    conn.close()
+
+    prepared_suppliers_csv = st.session_state.get(prepared_suppliers_key)
+    if prepared_suppliers_csv is not None:
+        st.download_button(
+            label="Download prepared suppliers data",
+            data=prepared_suppliers_csv,
+            file_name=f"suppliers_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.csv",
+            mime="text/csv",
+            key="download_prepared_suppliers_data",
+        )
+        st.write(
+            f"Prepared {st.session_state.get('prepared_suppliers_count', 0):,} supplier records."
+        )
 
 
 def database_management():

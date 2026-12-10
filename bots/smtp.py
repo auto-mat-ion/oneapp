@@ -529,10 +529,10 @@ def disconnect_vpn():
 
 
 def _start_runtime_watchdog():
-    _clear_shutdown_state()
-    time.sleep(
-        3
-    )  # Ensure any previous shutdown state is cleared before starting the watcher
+    # _clear_shutdown_state()
+    # time.sleep(
+    #     3
+    # )  # Ensure any previous shutdown state is cleared before starting the watcher
 
     def watcher():
         if not _shutdown.wait(MAX_RUNTIME_SECONDS):
@@ -2696,8 +2696,6 @@ def get_due_smtp_schedule() -> dict:
         for schedule_batch, schedule_time in rows:
             try:
                 batch_name = str(schedule_batch or "").strip()
-                # if not batch_name.lower().startswith("batch_"):
-                #     continue
 
                 if isinstance(schedule_time, str):
                     parsed_time = datetime.fromisoformat(
@@ -3070,7 +3068,7 @@ def _manual_shutdown_watcher():
             ) > timedelta(seconds=1):
                 last_shutdown_timestamp = now
                 log("** Manual shutdown signal received from database.**")
-                _shutdown_reason = "manual_triggered"
+                _shutdown_reason = "manual"
                 _shutdown.set()
                 _shutdown_watcher_started = False
                 return
@@ -3189,15 +3187,24 @@ def _main_batches(
     log(f"        account_threads={MAX_CONCURRENT_ACCOUNTS}")
     log("=" * 55)
     log(f"PART: {part} | EMAIL_ROUNDS: {EMAIL_ROUNDS}")
-
+    _clear_shutdown_state()
     global _shutdown_watcher_started
     if not _shutdown_watcher_started:
         threading.Thread(target=_manual_shutdown_watcher, daemon=True).start()
         _shutdown_watcher_started = True
+
+    def stop_loading_if_manual_shutdown() -> bool:
+        if _shutdown.is_set() and _shutdown_reason == "manual":
+            log("Manual shutdown received while loading data. Stopping.")
+            return True
+        return False
+
     log("Loading senders. Please wait...")
 
     accounts = AccountManager(part)
     run_state["accounts"] = accounts
+    if stop_loading_if_manual_shutdown():
+        return
     if not accounts.accounts:
         log("✗ No accounts. Exiting.")
         return
@@ -3205,9 +3212,13 @@ def _main_batches(
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
-    # SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    if stop_loading_if_manual_shutdown():
+        return
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
+    if stop_loading_if_manual_shutdown():
+        return
     log(f"Loaded content and test mail: {test_mail}")
 
     if not content.is_valid():
@@ -3217,11 +3228,15 @@ def _main_batches(
     log("Loading recipients. Please wait...")
     recipients = RecipientManager(len(accounts.accounts))
     run_state["recipients"] = recipients
+    if stop_loading_if_manual_shutdown():
+        return
     if not recipients.queue:
         log("✗ No recipients. Exiting.")
         return
 
     load_cache_local(os.path.join(utils_dir, "cache.bin"))
+    if stop_loading_if_manual_shutdown():
+        return
 
     print("Loaded cache successfully.")
 
@@ -3250,7 +3265,12 @@ def _main_batches(
                 f"Signal received {elapsed.total_seconds():.1f}s ago. "
                 f"Waiting {wait_seconds:.1f}s before starting run."
             )
-            time.sleep(wait_seconds)
+            _shutdown.wait(wait_seconds)
+            if stop_loading_if_manual_shutdown():
+                return
+
+    if stop_loading_if_manual_shutdown():
+        return
 
     log("Run signal synced. Starting batch processing...")
     _start_runtime_watchdog()
