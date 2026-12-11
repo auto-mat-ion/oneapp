@@ -972,3 +972,11 @@ CREATE TABLE
     uploader_server_name VARCHAR(100) NULL,
     txt_file LONGBLOB NULL
   ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS scraper_data (
+    content_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    suppliers_txt_file LONGBLOB NULL
+  ) ENGINE = InnoDB;
