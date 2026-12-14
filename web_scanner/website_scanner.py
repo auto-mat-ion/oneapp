@@ -1774,7 +1774,7 @@ def prepare_outputs():
 def append_failed_result(site, reason):
     """Store failed scans in a spreadsheet as well as the text log."""
     path = RESULTS_DIR / "notworking.csv"
-    with path.open("a", encoding="utf-8-sig", newline="") as stream:
+    with path.open("a", encoding="utf-8-sig", newline="", errors="ignore") as stream:
         writer = csv.DictWriter(stream, NOTWORKING_FIELDS)
         if stream.tell() == 0:
             writer.writeheader()
@@ -1868,7 +1868,9 @@ def run_scan(completed_db):
         (RESULTS_DIR / "empty_results.csv").open(
             "a", encoding="utf-8-sig", newline=""
         ) as empty_output,
-        (RESULTS_DIR / "notworking.txt").open("a", encoding="utf-8") as failures,
+        (RESULTS_DIR / "notworking.txt").open(
+            "a", encoding="utf-8", errors="ignore"
+        ) as failures,
     ):
         writer = csv.DictWriter(output, FIELDS)
         if output.tell() == 0:

@@ -7572,6 +7572,7 @@ def main():
                             "run alibaba",
                             "update",
                             "run hotmailbot new app",
+                            "run resetupbot",
                         ],
                         key="fhm_preset_action_sel",
                         label_visibility="collapsed",
@@ -7587,6 +7588,7 @@ def main():
                         "run family extractor",
                         "run alibaba",
                         "update",
+                        "run resetupbot",
                     }:
                         preset_country = st.selectbox(
                             "Preset Country",
@@ -7656,6 +7658,7 @@ def main():
                                 "run family extractor",
                                 "run alibaba",
                                 "update",
+                                "run resetupbot",
                             }
                         ):
                             st.write(
@@ -7704,6 +7707,7 @@ def main():
                                     "restart",
                                     "run family extractor",
                                     "update",
+                                    "run resetupbot",
                                 }
                                 and st.session_state.fhm_preset_country != "—"
                             ):
@@ -7734,6 +7738,8 @@ def main():
                                     formatted_action = "run_alibaba"
                                 elif action_value == "run hotmailbot new app":
                                     formatted_action = "run_hotmailbot_new_app"
+                                elif action_value == "run resetupbot":
+                                    formatted_action = "run_resetupbot"
                                 else:
                                     continue
 

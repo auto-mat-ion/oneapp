@@ -5759,7 +5759,7 @@ def get_new_profile_data():
                 "recovery": row[2],
                 "country": "Poland",
             }
-        cursor.execute("SELECT email, pass, recovery FROM input_emails3 LIMIT 1")
+        cursor.execute("SELECT email, pass, recovery FROM input_emails2 LIMIT 1")
         row = cursor.fetchone()
         if not row:
             cursor.close()
@@ -5778,7 +5778,7 @@ def get_new_profile_data():
             ),
         )
         cursor.execute(
-            "DELETE FROM input_emails3 WHERE email = %s AND pass = %s",
+            "DELETE FROM input_emails2 WHERE email = %s AND pass = %s",
             (email, password),
         )
         conn.commit()
@@ -7733,40 +7733,6 @@ def resetup_smtp(new_profile_data):
             # new_profile_logger(email_address, "FAIL", "Error entering code")
             return False, "Error entering code"
         _check_shutdown_requested()
-        # print(f"{email_address}: Checking if updating terms page is present")
-        # time.sleep(1)
-
-        # if click_next_if_is_updating_terms_page_sb(driver):
-        #     print(f"{email_address}: Clicked next on updating terms page")
-        # else:
-        #     print(f"{email_address}: No updating terms page found")
-        # _check_shutdown_requested()
-        # print(f"{email_address}: Checking if account has been locked page is present")
-        # time.sleep(1)
-        # if is_your_account_has_been_locked_page_sb(driver):
-        #     print(f"{email_address}: Account has been locked page found")
-        #     # new_profile_logger(
-        #     #     email_address, "FAIL", "Account has been locked page found"
-        #     # )
-        #     return False, "ACCOUNT_LOCKED"
-        # time.sleep(1)
-        # print(f"{email_address}: Is your security info")
-        # # if click_looks_good_button_sb(driver):
-        #     print(f"{email_address}: Clicked looks good button")
-        # print(f"{email_address}: Checking if quick note page is present")
-        # time.sleep(1)
-        # if click_next_if_a_quick_note_page_sb(driver):
-        #     print(f"{email_address}: Clicked next on quick note page")
-        # else:
-        #     print(f"{email_address}: No quick note page found")
-        # _check_shutdown_requested()
-        # print(f"{email_address}: Checking if passkey setup page is present")
-        # time.sleep(1)
-        # if cancel_setup_passkey_sb(driver):
-        #     print(f"{email_address}: Cancelled passkey setup page")
-        # else:
-        #     print(f"{email_address}: No passkey setup page found")
-        # _check_shutdown_requested()
         time.sleep(1)
         print(f"{email_address}: Checking if stay signed in page is present")
         if click_stay_signed_in_button_sb(driver):
@@ -7774,7 +7740,6 @@ def resetup_smtp(new_profile_data):
         else:
             print(f"{email_address}: No stay signed in button/btn found")
 
-        ### NEW
         status, error = smtp_process_sb(driver, new_profile_data)
         if status:
             print(f"{email_address}: Finalising")
@@ -7810,61 +7775,6 @@ def resetup_smtp(new_profile_data):
         except:
             pass
         print("\n--------------------------------------\n")
-
-
-# def run_hotmailbot2(country=None):
-#     """
-#     Creates threads and signs in simultaneously
-#     """
-#     global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED, BOT_TYPE
-#     BOT_TYPE = "hotmailbot2"
-#     if country:
-#         PREFERRED_SMS_COUNTRY = str(country).lower()
-#     SHUTDOWN_REQUESTED = False
-#     PAUSE_REQUESTED = False
-#     _start_shutdown_watcher()
-
-#     print(
-#         f"Starting Hotmailbot for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
-#     )
-#     while True:
-#         if SHUTDOWN_REQUESTED:
-#             return True
-
-#         status, new_profile_data = get_new_profile_data3()
-
-#         if status:
-#             if SHUTDOWN_REQUESTED:
-#                 return True
-#             try:
-#                 _check_shutdown_requested()
-#                 _, initialize_result = resetup_smtp(new_profile_data)
-#                 if initialize_result == "NO_LINK":
-#                     current_action = "No more links, waiting for signal"
-#                     print(current_action)
-#                     keep_alive(current_action=current_action)
-#                     return "NO_LINKS"
-#                 elif initialize_result == "ACCOUNT_LOCKED":
-#                     locked_acc_sb(new_profile_data)
-
-#                 if _:
-#                     new_profile_logger(
-#                         new_profile_data.get("email"),
-#                         "SUCCESS",
-#                         "PROCESSED SUCCESSFULLY",
-#                     )
-#                 else:
-#                     new_profile_logger(
-#                         new_profile_data.get("email"), "FAIL", initialize_result
-#                     )
-
-#             except InterruptedError:
-#                 return True
-#             if SHUTDOWN_REQUESTED:
-#                 return True
-#         else:
-#             print("No input emails in database...")
-#             return True
 
 
 @_run_lifecycle
@@ -7923,4 +7833,59 @@ def run_hotmailbot2(country=None):
             return True
 
 
-# run_hotmailbot2("poland")
+@_run_lifecycle
+def run_resetup(country=None):
+    """
+    Creates threads and signs in simultaneously
+    """
+    global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED, BOT_TYPE
+    BOT_TYPE = "resetupbot"
+    if country:
+        PREFERRED_SMS_COUNTRY = str(country).lower()
+    else:
+        PREFFERED_SMS_COUNTRY = "POLAND"
+    SHUTDOWN_REQUESTED = False
+    PAUSE_REQUESTED = False
+    _start_shutdown_watcher()
+
+    print(
+        f"Starting Resetupbot for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
+    )
+    while True:
+        if SHUTDOWN_REQUESTED:
+            return True
+
+        status, new_profile_data = get_new_profile_data3()
+
+        if status:
+            if SHUTDOWN_REQUESTED:
+                return True
+            try:
+                _check_shutdown_requested()
+                _, initialize_result = resetup_smtp(new_profile_data)
+                if initialize_result == "NO_LINK":
+                    current_action = "No more links, waiting for signal"
+                    print(current_action)
+                    keep_alive(current_action=current_action)
+                    return "NO_LINKS"
+                elif initialize_result == "ACCOUNT_LOCKED":
+                    locked_acc_sb(new_profile_data)
+
+                if _:
+                    new_profile_logger(
+                        new_profile_data.get("email"),
+                        "SUCCESS",
+                        "PROCESSED SUCCESSFULLY",
+                    )
+                else:
+                    new_profile_logger(
+                        new_profile_data.get("email"), "FAIL", initialize_result
+                    )
+
+            except InterruptedError:
+                return True
+            if SHUTDOWN_REQUESTED:
+                return True
+        else:
+            print("No input emails in database...")
+            return True

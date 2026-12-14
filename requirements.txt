@@ -20,3 +20,4 @@ langdetect
 beautifulsoup4
 dnspython
 curl_cffi
+faker
