@@ -4409,7 +4409,7 @@ def load_cache():
         return msal.SerializableTokenCache()
 
 
-def load_cache2():
+def load_cache_resetup():
     try:
         cache = msal.SerializableTokenCache()
 
@@ -4419,7 +4419,7 @@ def load_cache2():
                 raise RuntimeError("Unable to connect to database")
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT cache_bin_file FROM cache_bins2 WHERE server_ip = %s AND bot_type = %s ORDER BY date_time DESC LIMIT 1",
+                "SELECT cache_bin_file FROM cache_bins WHERE server_ip = %s AND bot_type = %s ORDER BY date_time DESC LIMIT 1",
                 (SERVER_IP, BOT_TYPE),
             )
             result = cursor.fetchone()
@@ -4471,6 +4471,67 @@ def save_cache(cache):
             else:
                 cursor.execute(
                     "INSERT INTO cache_bins2 (server_ip, bot_type, date_time, cache_bin_file) VALUES (%s, %s, %s, %s)",
+                    (
+                        SERVER_IP,
+                        BOT_TYPE,
+                        datetime.now(),
+                        serialized_cache.encode("utf-8"),
+                    ),
+                )
+            conn.commit()
+            cursor.close()
+            conn.close()
+
+        try:
+            execute_db_action(save_action, retries=10, delay=10)
+        except Exception as e:
+            _check_shutdown_requested()
+            print(f"Error saving cache after retries: {e}")
+        file_retries = 3
+        for attempt in range(1, file_retries + 1):
+            try:
+                with open(CACHE_PATH, "w", encoding="utf-8") as f:
+                    f.write(serialized_cache)
+                break
+            except Exception as file_exc:
+                if attempt == file_retries:
+                    print(f"Error saving cache file after retries: {file_exc}")
+                else:
+                    time.sleep(1)
+    except Exception as e:
+        print(f"Error saving cache: {e}")
+
+
+def save_cache_resetup(cache):
+    try:
+        if not cache.has_state_changed:
+            return
+        serialized_cache = cache.serialize()
+
+        def save_action():
+            _check_shutdown_requested()
+            conn = get_db_connection()
+            if conn is None:
+                raise RuntimeError("Unable to connect to database")
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT cache_id FROM cache_bins WHERE server_ip = %s AND bot_type = %s",
+                (SERVER_IP, BOT_TYPE),
+            )
+            result = cursor.fetchone()
+            if result:
+                cursor.execute(
+                    "UPDATE cache_bins SET date_time = %s, cache_bin_file = %s WHERE server_ip = %s AND bot_type = %s",
+                    (
+                        datetime.now(),
+                        serialized_cache.encode("utf-8"),
+                        SERVER_IP,
+                        BOT_TYPE,
+                    ),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO cache_bins (server_ip, bot_type, date_time, cache_bin_file) VALUES (%s, %s, %s, %s)",
                     (
                         SERVER_IP,
                         BOT_TYPE,
@@ -4642,7 +4703,7 @@ def entire_smtp_process(driver, new_profile_data):
         email_token = new_profile_data.get("email_token")
         print(f"{email_address} : Creating app. Getting login url and code")
         if MODE == "APP1":
-            cache = load_cache2()
+            cache = load_cache_resetup()
         else:
             cache = load_cache()
         app = msal.PublicClientApplication(
@@ -7358,6 +7419,127 @@ def entire_smtp_process_sb(driver, new_profile_data):
         return False, f"Undocumented error during SMTP process: {str(e)}"
 
 
+def entire_smtp_process_resetup(driver, new_profile_data):
+    try:
+        email_address = new_profile_data.get("email")
+        email = email_address
+        password = new_profile_data.get("pass")
+        recovery = new_profile_data.get("recovery")
+        email_token = new_profile_data.get("email_token")
+        print(f"{email_address} : Creating app. Getting login url and code")
+        cache = load_cache_resetup()
+        CLIENT_ID = "e62beeb7-8a9b-4637-b57f-f8601c0d13f5"
+
+        app = msal.PublicClientApplication(
+            CLIENT_ID, authority=AUTHORITY, token_cache=cache
+        )
+        print(f"{email_address} : Created app. Getting login url and code")
+        flow = app.initiate_device_flow(scopes=SCOPES)
+        verification_url = flow["verification_uri"]
+        setup_code = flow["message"].split(" ")[
+            flow["message"].split(" ").index("code") + 1
+        ]
+        print(f"{email_address} : Got login url and code")
+        status = setup_smtp_driver_sb(
+            driver=driver, verification_url=verification_url, code=setup_code
+        )
+        if not status:
+            return False, "Error setting up driver"
+        print(f"{email_address} : Successfully set up driver")
+        _check_shutdown_requested()
+        time.sleep(1)
+        click_existing_account_smtp_sb(driver)
+        time.sleep(1)
+        if click_continue_if_you_see_this_code_button_smtp_sb(driver):
+            print(f"{email_address} : Clicked continue if you see this code button")
+        else:
+            print(
+                f"{email_address} : Continue if you see this code button not found. Continuing without clicking it."
+            )
+            return (
+                False,
+                "Error clicking Continue if you see this code button not found",
+            )
+        _check_shutdown_requested()
+        if enter_recovery_email_2_sb(driver, recovery):
+            print(f"{email} : Entered recovery email. Clicking next button.")
+            if click_send_code_button_sb(driver):
+                print(f"{email} : Clicked send code button. Waiting for recovery code.")
+            else:
+                print(f"{email} : Error clicking send code button.")
+            if email_login_limit_reached_sb(driver):
+                print(f"{email} : Login limit reached. Using password.")
+                click_use_your_password_button_sb(driver)
+                print(f"{email} : Clicked use your password button.")
+                enter_password_sb(driver, password)
+                print(f"{email} : Entered password. Clicking next button.")
+                time.sleep(2)
+                click_password_next_button_sb(driver)
+                print(f"{email} : Clicked next button. Password changed successfully.")
+            else:
+                print(
+                    f"{email} : Recovery email page loaded. Waiting for recovery code."
+                )
+                status, code = wait_for_code_sb(email_token)
+                print(f"{email} : Recovery code received: {code}")
+                if not status:
+                    print(
+                        f"{email} : Recovery code not received. Cannot change password."
+                    )
+                    return False, "Recovery code not received"
+                print(f"{email} : Entering recovery code and clicking next button.")
+                enter_code_and_click_next_after_pass_change_sb(driver, code)
+                print(
+                    f"{email} : Recovery code entered. Password changed successfully."
+                )
+        elif enter_password_sb(driver=driver, password=password):
+            print(f"{email}: Entered new password. Clicking next button.")
+            time.sleep(2)
+            click_password_next_button_sb(driver=driver)
+            print(f"{email}: Clicked next button.")
+        else:
+            print(f"{email}: Error entering new password or recovery.")
+        time.sleep(1)
+        _check_shutdown_requested()
+        time.sleep(1)
+        if cancel_setup_passkey_sb(driver):
+            print(f"{email_address}: Cancelled passkey setup page")
+        else:
+            print(f"{email_address}: No passkey setup page found")
+        _check_shutdown_requested()
+        time.sleep(1)
+        print(f"{email_address}: Checking if stay signed in page is present")
+        if click_stay_signed_in_button_sb(driver):
+            print(f"{email_address}: Clicked stay signed in button")
+        else:
+            print(f"{email_address}: No stay signed in button/btn found")
+        _check_shutdown_requested()
+        time.sleep(1)
+
+        if is_let_this_app_access_your_info_page_sb(driver):
+            print(f"{email_address} : Accept access page displayed")
+            if smtp_accept_access_sb(driver):
+                print(f"{email_address} : Clicked access button")
+        else:
+            print(f"{email_address} : Accept access page NOT displayed")
+        click_looks_good_button_sb(driver)
+        if all_done_page_sb(driver):
+            print(
+                f"{email_address} : Manual signing completed successfully. Saving tokens"
+            )
+            result = app.acquire_token_by_device_flow(flow)
+            _check_shutdown_requested()
+            save_cache_resetup(cache)
+            print(f"{email_address} : Successfully saved tokens")
+            return True, "SUCCESS"
+        else:
+            print(f"{email_address} : Authorization UNSUCCESSFULL")
+            return False, "PROCESS DONE BUT NO SUCCESS PAGE"
+    except Exception as e:
+        _check_shutdown_requested()
+        return False, f"Undocumented error during SMTP process: {str(e)}"
+
+
 def smtp_process_sb(driver, new_profile_data):
     retries = 0
     message = "Fail"
@@ -7365,6 +7547,31 @@ def smtp_process_sb(driver, new_profile_data):
         _check_shutdown_requested()
         try:
             status, message = entire_smtp_process_sb(driver, new_profile_data)
+            if status:
+                return True, message
+            else:
+                print(
+                    f"{new_profile_data.get('email')} : SMTP ERROR -> {message} Retrying..."
+                )
+        except Exception as e:
+            _check_shutdown_requested()
+            click_looks_good_button_sb(driver)
+            print(
+                f"{new_profile_data.get('email')} : Exception during SMTP process: {str(e)}"
+            )
+        retries += 1
+        time.sleep(3)
+    print(f"{new_profile_data.get('email')} : Out of retries...")
+    return False, message
+
+
+def smtp_process_resetup(driver, new_profile_data):
+    retries = 0
+    message = "Fail"
+    while retries < 3:
+        _check_shutdown_requested()
+        try:
+            status, message = entire_smtp_process_resetup(driver, new_profile_data)
             if status:
                 return True, message
             else:
@@ -7740,7 +7947,7 @@ def resetup_smtp(new_profile_data):
         else:
             print(f"{email_address}: No stay signed in button/btn found")
 
-        status, error = smtp_process_sb(driver, new_profile_data)
+        status, error = smtp_process_resetup(driver, new_profile_data)
         if status:
             print(f"{email_address}: Finalising")
             # new_profile_logger(
@@ -7843,7 +8050,7 @@ def run_resetup(country=None):
     if country:
         PREFERRED_SMS_COUNTRY = str(country).lower()
     else:
-        PREFFERED_SMS_COUNTRY = "POLAND"
+        PREFERRED_SMS_COUNTRY = "poland"
     SHUTDOWN_REQUESTED = False
     PAUSE_REQUESTED = False
     _start_shutdown_watcher()
