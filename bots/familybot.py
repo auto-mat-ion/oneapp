@@ -295,15 +295,10 @@ try:
 except:
     CATCHA_WAIT_TIME = 300
 
-# try:
-#     CREDIT_CARD_INTERVAL_HRS = int(get_setting("CREDIT_CARD_INTERVAL_HRS", 50))
-#     if not CREDIT_CARD_INTERVAL_HRS:
-#         CREDIT_CARD_INTERVAL_HRS = 50
-# except:
-#     CREDIT_CARD_INTERVAL_HRS = 50
 
 CREDIT_CARD_INTERVAL_HRS = 24
 
+# PROXY_LIST = [f"{i.strip().split(':')[2]}:{i.strip().split(':')[3]}@{i.strip().split(':')[0]}:{i.strip().split(':')[1]}" for i in open(os.path.join(THE_BASE_DIR, "../utils/proxy_list.txt"), "r", encoding="utf-8").read().splitlines() if i.strip()]
 
 BOT_TYPE = "familybot"
 VPN_CONNECTION_STATUS = "none"
@@ -1155,17 +1150,116 @@ def connect_us_random():
         return False
 
 
+def get_proxy():
+    connection = get_db_connection()
+    if connection is None:
+        return None
+
+    cursor = None
+    try:
+        connection.start_transaction()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT proxy_str FROM processing_proxy "
+            "WHERE server_ip = %s AND bot_type = %s "
+            "ORDER BY proxy_ip ASC LIMIT 1 FOR UPDATE",
+            (SERVER_IP, BOT_TYPE),
+        )
+        row = cursor.fetchone()
+        if row is not None:
+            connection.commit()
+            return row[0]
+
+        cursor.execute(
+            "SELECT proxy_ip, proxy_str FROM available_proxy "
+            "WHERE proxy_str IS NOT NULL ORDER BY proxy_ip ASC LIMIT 1 "
+            "FOR UPDATE SKIP LOCKED"
+        )
+        row = cursor.fetchone()
+        if row is None:
+            connection.commit()
+            return None
+
+        proxy_ip, proxy_str = row
+        cursor.execute(
+            "INSERT INTO processing_proxy (bot_type, date_time, server_ip, proxy_str) "
+            "VALUES (%s, %s, %s, %s)",
+            (BOT_TYPE, datetime.now(timezone.utc), SERVER_IP, proxy_str),
+        )
+        cursor.execute(
+            "DELETE FROM available_proxy WHERE proxy_ip = %s",
+            (proxy_ip,),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError(f"Failed to claim proxy row {proxy_ip}")
+
+        connection.commit()
+        return proxy_str
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor is not None:
+            cursor.close()
+        connection.close()
+
+
+def mark_proxy_as_used():
+    connection = get_db_connection()
+    if connection is None:
+        return False
+
+    cursor = None
+    try:
+        connection.start_transaction()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT proxy_ip, proxy_str FROM processing_proxy "
+            "WHERE server_ip = %s AND bot_type = %s "
+            "ORDER BY proxy_ip ASC LIMIT 1 FOR UPDATE",
+            (SERVER_IP, BOT_TYPE),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            connection.commit()
+            return False
+
+        proxy_ip, proxy_str = row
+        cursor.execute(
+            "INSERT INTO used_proxy (bot_type, date_time, server_ip, proxy_str) "
+            "VALUES (%s, %s, %s, %s)",
+            (BOT_TYPE, datetime.now(timezone.utc), SERVER_IP, proxy_str),
+        )
+        cursor.execute(
+            "DELETE FROM processing_proxy "
+            "WHERE proxy_ip = %s AND server_ip = %s AND bot_type = %s",
+            (proxy_ip, SERVER_IP, BOT_TYPE),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError(f"Failed to finish processing proxy row {proxy_ip}")
+
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor is not None:
+            cursor.close()
+        connection.close()
+
+
 def initialize_new_profile_driver():
     try:
         # Driver startup can be slow; only protect the shared registry update.
-        proxy = "NO PROXY USED"
+        proxy = get_proxy()
         user_data_dir = "NONE"
 
         if SAVE_COOKIES:
             driver = Driver(
                 uc=True,
                 # browser="firefox",
-                # proxy=proxy,
+                proxy=proxy,
                 binary_location=chrome_location,
                 extension_dir=extension_dir,
                 locale_code="en",
@@ -1174,7 +1268,7 @@ def initialize_new_profile_driver():
             driver = Driver(
                 uc=True,
                 # browser="firefox",
-                # proxy=proxy,
+                proxy=proxy,
                 binary_location=chrome_location,
                 extension_dir=extension_dir,
                 locale_code="en",
@@ -10633,6 +10727,7 @@ def initialize(new_profile_data):
     finally:
         try:
             driver.quit()
+            mark_proxy_as_used()
             processed_email(new_profile_data_original)
         except:
             pass
@@ -10693,10 +10788,10 @@ def run_familybot(country=None, concurrent=1):
                 keep_alive(current_action=current_action)
                 return "NO_CARDS"
 
-            time.sleep(3)
+            # time.sleep(3)
 
-            connect_new_random()
-            time.sleep(3)
+            # connect_new_random()
+            # time.sleep(3)
             try:
                 with ThreadPoolExecutor(max_workers=CONCURRENT_WINDOWS) as executor:
                     pending = {

@@ -980,3 +980,27 @@ CREATE TABLE
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     suppliers_txt_file LONGBLOB NULL
   ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS available_proxy (
+    proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    proxy_str VARCHAR(200) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS used_proxy (
+    proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
+    bot_type VARCHAR(50) NULL,
+    server_ip VARCHAR(45) NULL,
+    proxy_str VARCHAR(200) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS processing_proxy (
+    proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
+    bot_type VARCHAR(50) NULL,
+    server_ip VARCHAR(45) NULL,
+    proxy_str VARCHAR(200) NULL
+  ) ENGINE = InnoDB;
