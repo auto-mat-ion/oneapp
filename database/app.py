@@ -6426,8 +6426,21 @@ def _supplier_csv_row_text(headers, row):
     return buffer.getvalue()
 
 
-def _find_supplier_csv_headers(conn):
+def _count_supplier_csv_blobs(conn):
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT COUNT(*) FROM scraper_data WHERE suppliers_txt_file IS NOT NULL"
+        )
+        row = cursor.fetchone()
+        return int(row[0]) if row and row[0] else 0
+    finally:
+        cursor.close()
+
+
+def _find_supplier_csv_headers(conn, total_blobs=0, progress_callback=None):
     headers = []
+    processed_blobs = 0
     cursor = conn.cursor()
     try:
         cursor.execute(
@@ -6447,6 +6460,9 @@ def _find_supplier_csv_headers(conn):
                             headers.append(field)
                 finally:
                     text_stream.close()
+            processed_blobs += len(rows)
+            if progress_callback is not None:
+                progress_callback(processed_blobs, total_blobs)
             del rows
             gc.collect()
     finally:
@@ -6465,7 +6481,14 @@ def _cleanup_old_supplier_exports(output_dir):
                 pass
 
 
-def _write_supplier_csv_parts(conn, output_dir, export_id, headers):
+def _write_supplier_csv_parts(
+    conn,
+    output_dir,
+    export_id,
+    headers,
+    total_blobs=0,
+    progress_callback=None,
+):
     header_text = _supplier_csv_header_text(headers)
     header_size = len(header_text.encode("utf-8")) + 3
     if header_size > SUPPLIER_EXPORT_PART_MAX_BYTES:
@@ -6479,6 +6502,7 @@ def _write_supplier_csv_parts(conn, output_dir, export_id, headers):
     current_part_size = 0
     part_number = 0
     record_count = 0
+    processed_blobs = 0
 
     def open_next_part():
         nonlocal current_file, current_writer, current_temp_path
@@ -6543,6 +6567,9 @@ def _write_supplier_csv_parts(conn, output_dir, export_id, headers):
                             record_count += 1
                     finally:
                         text_stream.close()
+                processed_blobs += len(rows)
+                if progress_callback is not None:
+                    progress_callback(processed_blobs, total_blobs)
                 del rows
                 gc.collect()
         finally:
@@ -6708,19 +6735,47 @@ def scraper_management():
         if conn is not None:
             with st.spinner("Fetching and combining supplier data..."):
                 try:
-                    headers = _find_supplier_csv_headers(conn)
+                    total_blobs = _count_supplier_csv_blobs(conn)
+                    progress_bar = st.progress(
+                        0.0, text="Scanning supplier CSV headers..."
+                    )
+
+                    def update_header_progress(completed, total):
+                        fraction = completed / total if total else 1.0
+                        progress_bar.progress(
+                            0.35 * fraction,
+                            text=f"Scanning CSV headers: {completed:,}/{total:,} source rows",
+                        )
+
+                    headers = _find_supplier_csv_headers(
+                        conn,
+                        total_blobs=total_blobs,
+                        progress_callback=update_header_progress,
+                    )
                     if not headers:
+                        progress_bar.empty()
                         st.warning("No supplier CSV data was found in scraper_data.")
                     else:
                         output_dir = Path(THE_BASE_DIR) / "supplier_exports"
                         output_dir.mkdir(parents=True, exist_ok=True)
                         _cleanup_old_supplier_exports(output_dir)
+
+                        def update_write_progress(completed, total):
+                            fraction = completed / total if total else 1.0
+                            progress_bar.progress(
+                                0.35 + 0.65 * fraction,
+                                text=f"Writing supplier data: {completed:,}/{total:,} source rows",
+                            )
+
                         part_paths, record_count = _write_supplier_csv_parts(
                             conn,
                             output_dir,
                             datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
                             headers,
+                            total_blobs=total_blobs,
+                            progress_callback=update_write_progress,
                         )
+                        progress_bar.progress(1.0, text="Supplier data ready")
                         st.session_state[prepared_suppliers_key] = [
                             str(path) for path in part_paths
                         ]
