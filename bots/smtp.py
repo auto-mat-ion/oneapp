@@ -250,37 +250,37 @@ MAX_CONCURRENT_ACCOUNTS = 2
 TESTY_SE = []
 
 SMTP_MAILER = {
-    "57.129.184.183": [
+    "51.178.81.140": [
         "wrochna1988@gmail.com",
         "mitestingacc.01@gmail.com",
-    ],  # debian3
-    "193.70.86.209": [
+    ],  # debian1
+    "57.129.184.182": [
         "mitestingacc.02@gmail.com",
         "stacash.affiliate@gmail.com",
-    ],  # smtp4
-    "164.132.197.75": [
+    ],  # debian2
+    "57.129.184.184": [
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
-    ],  # alibaba8
-    "164.132.197.54": [
+    ],  # debian6
+    "54.39.109.140": [
         "mitestingacc.04@gmail.com",
         "andrewsetup17@gmail.com",
-    ],  # alibaba2
-    "54.39.109.225": [
+    ],  # debian 19
+    "162.35.51.100": [
         "mitestingacc.05@gmail.com",
         "durwoodstacks100@gmail.com",
-    ],  # debian28
-    "206.72.194.200": [
-        "mitestingacc.06@gmail.com",
-    ],  # inter23
-    "162.35.51.100": [
-        "mitestingacc.07@gmail.com",
     ],  # inter1
-    "162.35.27.51": ["stacho1988@gmail.com", "dover.miranach@gmail.com"],  # inter16
-    "173.214.174.167": [
+    "162.35.105.34": [
+        "mitestingacc.06@gmail.com",
+    ],  # inter15
+    "67.217.62.75": [
+        "mitestingacc.07@gmail.com",
+    ],  # inter21
+    "206.72.194.220": ["stacho1988@gmail.com", "dover.miranach@gmail.com"],  # inter24
+    "206.72.194.211": [
         "bradley.konsa@gmail.com",
         "aidanmotthews986@gmail.com",
-    ],  # inter34
+    ],  # inter26
 }
 
 SAMPLE_RECIPIENT_EMAIL = (
