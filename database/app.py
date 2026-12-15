@@ -6,7 +6,10 @@ import time
 import streamlit as st
 import pandas as pd
 import json
+import ijson
 import io
+import sqlite3
+import tempfile
 import zipfile
 from pathlib import Path
 from datetime import datetime, timedelta, UTC
@@ -2795,6 +2798,292 @@ def load_cache():
     except Exception as e:
         log(f"Cache load error: {e}")
         return None
+
+
+def _normalize_cache_email(value):
+    return str(value or "").strip().casefold()
+
+
+def _index_cache_management_accounts(accounts_file, cache_file, database):
+    database.execute(
+        "CREATE TABLE input_emails ("
+        "email TEXT PRIMARY KEY, original_email TEXT NOT NULL, "
+        "has_cache INTEGER NOT NULL DEFAULT 0)"
+    )
+    database.execute(
+        "CREATE TABLE matched_home_accounts (home_account_id TEXT PRIMARY KEY)"
+    )
+
+    accounts_file.seek(0)
+    text_stream = io.TextIOWrapper(
+        accounts_file,
+        encoding="utf-8-sig",
+        newline="",
+    )
+    first_row = True
+    try:
+        account_reader = csv.reader(text_stream)
+        account_batch = []
+        for row in account_reader:
+            if not row:
+                continue
+            original_email = row[0].strip()
+            email = _normalize_cache_email(original_email)
+            if not email:
+                continue
+            if first_row and email in {"email", "email_address", "account"}:
+                first_row = False
+                continue
+            first_row = False
+            account_batch.append((email, original_email))
+            if len(account_batch) >= 1000:
+                database.executemany(
+                    "INSERT OR IGNORE INTO input_emails (email, original_email) "
+                    "VALUES (?, ?)",
+                    account_batch,
+                )
+                account_batch.clear()
+        if account_batch:
+            database.executemany(
+                "INSERT OR IGNORE INTO input_emails (email, original_email) "
+                "VALUES (?, ?)",
+                account_batch,
+            )
+        database.commit()
+    finally:
+        text_stream.detach()
+
+    cache_file.seek(0)
+    for _account_key, account in ijson.kvitems(cache_file, "Account", use_float=True):
+        if not isinstance(account, dict):
+            continue
+        email = _normalize_cache_email(account.get("username"))
+        if not email:
+            continue
+        cursor = database.execute(
+            "UPDATE input_emails SET has_cache = 1 WHERE email = ?", (email,)
+        )
+        if cursor.rowcount and account.get("home_account_id"):
+            database.execute(
+                "INSERT OR IGNORE INTO matched_home_accounts (home_account_id) "
+                "VALUES (?)",
+                (str(account["home_account_id"]),),
+            )
+    database.commit()
+
+
+def _cache_management_entry_matches(category, entry, database):
+    if category == "AppMetadata" or not isinstance(entry, dict):
+        return True
+    if category == "Account":
+        email = _normalize_cache_email(entry.get("username"))
+        if not email:
+            return False
+        cursor = database.execute(
+            "SELECT 1 FROM input_emails WHERE email = ?", (email,)
+        )
+        return cursor.fetchone() is not None
+
+    home_account_id = str(entry.get("home_account_id") or "")
+    if home_account_id:
+        cursor = database.execute(
+            "SELECT 1 FROM matched_home_accounts WHERE home_account_id = ?",
+            (home_account_id,),
+        )
+        return cursor.fetchone() is not None
+
+    email = _normalize_cache_email(entry.get("username"))
+    if email:
+        cursor = database.execute(
+            "SELECT 1 FROM input_emails WHERE email = ?", (email,)
+        )
+        return cursor.fetchone() is not None
+    return False
+
+
+def _write_filtered_cache_file(cache_file, output_path, database):
+    cache_categories = (
+        "Account",
+        "IdToken",
+        "AccessToken",
+        "RefreshToken",
+        "AppMetadata",
+    )
+    temporary_path = output_path.with_name(output_path.name + ".tmp")
+    try:
+        with temporary_path.open("w", encoding="utf-8", newline="") as output:
+            output.write("{")
+            for category_index, category in enumerate(cache_categories):
+                if category_index:
+                    output.write(",")
+                json.dump(category, output)
+                output.write(":{")
+
+                cache_file.seek(0)
+                first_entry = True
+                for entry_key, entry in ijson.kvitems(
+                    cache_file,
+                    category,
+                    use_float=True,
+                ):
+                    if not _cache_management_entry_matches(
+                        category,
+                        entry,
+                        database,
+                    ):
+                        continue
+                    if not first_entry:
+                        output.write(",")
+                    first_entry = False
+                    json.dump(entry_key, output, ensure_ascii=False)
+                    output.write(":")
+                    json.dump(
+                        entry,
+                        output,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    )
+                output.write("}")
+            output.write("}")
+        temporary_path.replace(output_path)
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
+def filter_uploaded_cache(accounts_file, cache_file, output_dir):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    filtered_cache_path = output_dir / f"filtered_cache_{timestamp}.bin"
+    missing_accounts_path = output_dir / "accounts_without_cache.csv"
+
+    with tempfile.TemporaryDirectory(prefix="cache_management_") as temp_dir:
+        database = sqlite3.connect(Path(temp_dir) / "accounts.sqlite3")
+        try:
+            database.execute("PRAGMA journal_mode=OFF")
+            database.execute("PRAGMA synchronous=OFF")
+            _index_cache_management_accounts(accounts_file, cache_file, database)
+            _write_filtered_cache_file(cache_file, filtered_cache_path, database)
+
+            with missing_accounts_path.open(
+                "w",
+                encoding="utf-8-sig",
+                newline="",
+            ) as output:
+                writer = csv.writer(output)
+                writer.writerow(["email"])
+                cursor = database.execute(
+                    "SELECT original_email FROM input_emails "
+                    "WHERE has_cache = 0 ORDER BY rowid"
+                )
+                while rows := cursor.fetchmany(1000):
+                    writer.writerows(rows)
+
+            total_accounts = database.execute(
+                "SELECT COUNT(*) FROM input_emails"
+            ).fetchone()[0]
+            accounts_with_cache = database.execute(
+                "SELECT COUNT(*) FROM input_emails WHERE has_cache = 1"
+            ).fetchone()[0]
+        except Exception:
+            filtered_cache_path.unlink(missing_ok=True)
+            missing_accounts_path.unlink(missing_ok=True)
+            raise
+        finally:
+            database.close()
+
+    return (
+        filtered_cache_path,
+        missing_accounts_path,
+        total_accounts,
+        accounts_with_cache,
+    )
+
+
+def create_cache_management_download(filtered_cache_path, missing_accounts_path):
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(
+        archive_buffer,
+        mode="w",
+        compression=zipfile.ZIP_STORED,
+        allowZip64=True,
+    ) as archive:
+        archive.write(filtered_cache_path, arcname=Path(filtered_cache_path).name)
+        archive.write(missing_accounts_path, arcname=Path(missing_accounts_path).name)
+    return archive_buffer.getvalue()
+
+
+def cache_management():
+    filtered_path_key = "cache_management_filtered_cache_path"
+    missing_path_key = "cache_management_missing_accounts_path"
+    st.header("Cache Management")
+    st.subheader("Filter cache")
+    st.write("Keep cache entries for emails in the first column of the accounts CSV.")
+
+    accounts_file = st.file_uploader(
+        "Accounts CSV",
+        type=["csv"],
+        key="cache_management_accounts_csv",
+    )
+    cache_file = st.file_uploader(
+        "Cache bin",
+        type=["bin", "cache", "dat"],
+        key="cache_management_cache_bin",
+    )
+
+    if st.button(
+        "Filter cache",
+        type="primary",
+        key="cache_management_filter_button",
+        disabled=accounts_file is None or cache_file is None,
+    ):
+        output_dir = Path(THE_BASE_DIR) / "cache_management_output"
+        try:
+            with st.spinner("Filtering cache entries..."):
+                (
+                    filtered_cache_path,
+                    missing_accounts_path,
+                    total_accounts,
+                    accounts_with_cache,
+                ) = filter_uploaded_cache(accounts_file, cache_file, output_dir)
+            st.session_state[filtered_path_key] = str(filtered_cache_path)
+            st.session_state[missing_path_key] = str(missing_accounts_path)
+            st.success(
+                f"Matched {accounts_with_cache:,} of {total_accounts:,} input accounts."
+            )
+            st.write(f"Filtered cache file: `{filtered_cache_path}`")
+            st.write(f"Accounts without cache: `{missing_accounts_path}`")
+        except Exception as exc:
+            st.error(f"Unable to filter cache: {exc}")
+
+    output_dir = Path(THE_BASE_DIR) / "cache_management_output"
+    filtered_cache_path = Path(st.session_state.get(filtered_path_key, ""))
+    missing_accounts_path = Path(st.session_state.get(missing_path_key, ""))
+    if not filtered_cache_path.is_file() or not missing_accounts_path.is_file():
+        existing_cache_files = sorted(
+            output_dir.glob("filtered_cache_*.bin"),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+        if (
+            existing_cache_files
+            and (output_dir / "accounts_without_cache.csv").is_file()
+        ):
+            filtered_cache_path = existing_cache_files[0]
+            missing_accounts_path = output_dir / "accounts_without_cache.csv"
+    if filtered_cache_path.is_file() and missing_accounts_path.is_file():
+        st.download_button(
+            "Download both files",
+            data=lambda: create_cache_management_download(
+                filtered_cache_path,
+                missing_accounts_path,
+            ),
+            file_name=f"cache_management_{filtered_cache_path.stem.removeprefix('filtered_cache_')}.zip",
+            mime="application/zip",
+            key="cache_management_download_both",
+            on_click="ignore",
+        )
 
 
 def get_cache_bin_emails():
@@ -6973,6 +7262,12 @@ def main():
         st.session_state.selected_page = "Database Management"
     if st.sidebar.button("Scraper", width="stretch", key="sidebar_page_scraper"):
         st.session_state.selected_page = "Scraper"
+    if st.sidebar.button(
+        "Cache Management",
+        width="stretch",
+        key="sidebar_page_cache_management",
+    ):
+        st.session_state.selected_page = "Cache Management"
 
     st.sidebar.markdown("---")
     st.sidebar.subheader("Manual Sender Bot")
@@ -7212,6 +7507,8 @@ def main():
             database_management()
         elif st.session_state.selected_page == "Scraper":
             scraper_management()
+        elif st.session_state.selected_page == "Cache Management":
+            cache_management()
         elif st.session_state.selected_page == "SMTP":
             st.title("SMTP")
 
