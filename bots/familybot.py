@@ -1253,6 +1253,7 @@ def initialize_new_profile_driver():
     try:
         # Driver startup can be slow; only protect the shared registry update.
         proxy = get_proxy()
+
         user_data_dir = "NONE"
 
         if SAVE_COOKIES:
@@ -10285,7 +10286,7 @@ def initialize(new_profile_data):
                 status, driverdata, error = initialize_new_profile_driver()
                 if status:
                     driver, user_path, proxy = driverdata.values()
-
+                    print(f"{email_address} : Using proxy: {proxy}")
                     time.sleep(0.5)
                     driver.maximize_window()
                     time.sleep(0.5)
