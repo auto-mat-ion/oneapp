@@ -289,7 +289,7 @@ def runner():
     from bots.familybot import run_familybot, run_family_link_extractor
     from bots.hotmailbot import run_hotmailbot, run_hotmailbot_app2
     from bots.alibaba import run_process_first_pending_url
-    from bots.hotmailbot2 import run_hotmailbot2, run_resetup
+    from bots.hotmailbot2 import run_resetup_app2, run_resetup
 
     print(
         "\n\n============================================================================\nWaiting for a signal..."
@@ -374,7 +374,7 @@ def runner():
             print(
                 f"Signal received: {action} for country: {country}\n ============================================================================="
             )
-            result = run_hotmailbot_app2(country)
+            result = run_resetup_app2(country)
             current_action = (
                 "No more links, waiting for signal"
                 if result == "NO_LINKS"
@@ -382,7 +382,7 @@ def runner():
             )
             keep_alive(current_action=current_action)
             print(
-                f"Hotmailbot finished for country: {country}\n ============================================================================="
+                f"Resetupbot finished for country: {country}\n ============================================================================="
             )
             print(
                 "\n\n============================================================================\nWaiting for a signal..."

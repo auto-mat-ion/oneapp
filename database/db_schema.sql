@@ -87,6 +87,14 @@ CREATE TABLE
   ) ENGINE = InnoDB;
 
 CREATE TABLE
+  IF NOT EXISTS input_emails4 (
+    email_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NULL,
+    pass VARCHAR(255) NULL,
+    recovery VARCHAR(255) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
   IF NOT EXISTS processing_emails (
     email_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     server_ip VARCHAR(45) NULL,
@@ -982,13 +990,13 @@ CREATE TABLE
   ) ENGINE = InnoDB;
 
 CREATE TABLE
-  IF NOT EXISTS available_proxy (
+  IF NOT EXISTS familybot_proxy_available_proxy (
     proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     proxy_str VARCHAR(200) NULL
   ) ENGINE = InnoDB;
 
 CREATE TABLE
-  IF NOT EXISTS used_proxy (
+  IF NOT EXISTS familybot_proxy_used_proxy (
     proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
     bot_type VARCHAR(50) NULL,
@@ -997,7 +1005,7 @@ CREATE TABLE
   ) ENGINE = InnoDB;
 
 CREATE TABLE
-  IF NOT EXISTS processing_proxy (
+  IF NOT EXISTS familybot_proxy_processing_proxy (
     proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
     bot_type VARCHAR(50) NULL,
