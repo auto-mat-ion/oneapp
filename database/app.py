@@ -2,6 +2,7 @@ import math
 import os
 import random
 import csv
+import gc
 import time
 import streamlit as st
 import pandas as pd
@@ -6396,6 +6397,168 @@ def save_scraper_server_input(server_ip, file_chunk):
             pass
 
 
+SUPPLIER_DB_BATCH_SIZE = 5
+SUPPLIER_EXPORT_PART_MAX_BYTES = 180 * 1024 * 1024
+SUPPLIER_EXPORT_MAX_AGE_SECONDS = 24 * 60 * 60
+
+
+def _supplier_blob_text_stream(content):
+    if isinstance(content, str):
+        return io.StringIO(content, newline="")
+    if isinstance(content, memoryview):
+        content = content.tobytes()
+    return io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", newline="")
+
+
+def _supplier_csv_header_text(headers):
+    buffer = io.StringIO(newline="")
+    csv.writer(buffer).writerow(headers)
+    return buffer.getvalue()
+
+
+def _supplier_csv_row_text(headers, row):
+    buffer = io.StringIO(newline="")
+    csv.DictWriter(
+        buffer,
+        fieldnames=headers,
+        extrasaction="ignore",
+    ).writerow(row)
+    return buffer.getvalue()
+
+
+def _find_supplier_csv_headers(conn):
+    headers = []
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT suppliers_txt_file FROM scraper_data "
+            "WHERE suppliers_txt_file IS NOT NULL "
+            "ORDER BY server_ip, content_id"
+        )
+        while rows := cursor.fetchmany(SUPPLIER_DB_BATCH_SIZE):
+            for (content,) in rows:
+                if not content:
+                    continue
+                text_stream = _supplier_blob_text_stream(content)
+                try:
+                    fields = next(csv.reader(text_stream), [])
+                    for field in fields:
+                        if field and field not in headers:
+                            headers.append(field)
+                finally:
+                    text_stream.close()
+            del rows
+            gc.collect()
+    finally:
+        cursor.close()
+    return headers
+
+
+def _cleanup_old_supplier_exports(output_dir):
+    expired_before = time.time() - SUPPLIER_EXPORT_MAX_AGE_SECONDS
+    for pattern in ("suppliers_*.csv", ".suppliers_*.tmp"):
+        for export_path in output_dir.glob(pattern):
+            try:
+                if export_path.stat().st_mtime < expired_before:
+                    export_path.unlink()
+            except FileNotFoundError:
+                pass
+
+
+def _write_supplier_csv_parts(conn, output_dir, export_id, headers):
+    header_text = _supplier_csv_header_text(headers)
+    header_size = len(header_text.encode("utf-8")) + 3
+    if header_size > SUPPLIER_EXPORT_PART_MAX_BYTES:
+        raise ValueError("Supplier CSV headers exceed the maximum part size.")
+
+    part_paths = []
+    current_file = None
+    current_writer = None
+    current_temp_path = None
+    current_part_path = None
+    current_part_size = 0
+    part_number = 0
+    record_count = 0
+
+    def open_next_part():
+        nonlocal current_file, current_writer, current_temp_path
+        nonlocal current_part_path, current_part_size, part_number
+        part_number += 1
+        filename = f"suppliers_{export_id}_part_{part_number:04d}.csv"
+        current_part_path = output_dir / filename
+        current_temp_path = output_dir / f".{filename}.tmp"
+        current_file = current_temp_path.open("w", encoding="utf-8-sig", newline="")
+        current_writer = csv.DictWriter(
+            current_file,
+            fieldnames=headers,
+            extrasaction="ignore",
+        )
+        current_writer.writeheader()
+        current_part_size = header_size
+
+    def finish_part():
+        nonlocal current_file, current_writer, current_temp_path, current_part_path
+        if current_file is None:
+            return
+        current_file.close()
+        current_file = None
+        current_writer = None
+        current_temp_path.replace(current_part_path)
+        part_paths.append(current_part_path)
+        current_temp_path = None
+        current_part_path = None
+
+    try:
+        open_next_part()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT suppliers_txt_file FROM scraper_data "
+                "WHERE suppliers_txt_file IS NOT NULL "
+                "ORDER BY server_ip, content_id"
+            )
+            while rows := cursor.fetchmany(SUPPLIER_DB_BATCH_SIZE):
+                for (content,) in rows:
+                    if not content:
+                        continue
+                    text_stream = _supplier_blob_text_stream(content)
+                    try:
+                        for record in csv.DictReader(text_stream):
+                            if not record:
+                                continue
+                            row_text = _supplier_csv_row_text(headers, record)
+                            row_size = len(row_text.encode("utf-8"))
+                            if header_size + row_size > SUPPLIER_EXPORT_PART_MAX_BYTES:
+                                raise ValueError(
+                                    "A supplier row exceeds the maximum part size."
+                                )
+                            if (
+                                current_part_size + row_size
+                                > SUPPLIER_EXPORT_PART_MAX_BYTES
+                            ):
+                                finish_part()
+                                open_next_part()
+                            current_writer.writerow(record)
+                            current_part_size += row_size
+                            record_count += 1
+                    finally:
+                        text_stream.close()
+                del rows
+                gc.collect()
+        finally:
+            cursor.close()
+        finish_part()
+        return part_paths, record_count
+    except Exception:
+        if current_file is not None:
+            current_file.close()
+        if current_temp_path is not None:
+            current_temp_path.unlink(missing_ok=True)
+        for part_path in part_paths:
+            part_path.unlink(missing_ok=True)
+        raise
+
+
 def scraper_management():
     st.header("Scraper")
     st.subheader("Update input_txt")
@@ -6537,70 +6700,59 @@ def scraper_management():
 
     st.divider()
     st.subheader("Suppliers")
-    prepared_suppliers_key = "prepared_suppliers_csv"
+    prepared_suppliers_key = "prepared_suppliers_parts"
     if st.button("Prepare suppliers data", key="prepare_suppliers_data"):
         st.session_state.pop(prepared_suppliers_key, None)
         st.session_state.pop("prepared_suppliers_count", None)
         conn = get_db_connection()
         if conn is not None:
-            cursor = None
             with st.spinner("Fetching and combining supplier data..."):
                 try:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        "SELECT suppliers_txt_file FROM scraper_data "
-                        "WHERE suppliers_txt_file IS NOT NULL "
-                        "ORDER BY server_ip, content_id"
-                    )
-                    supplier_blobs = cursor.fetchall()
-                    headers = []
-                    records = []
-                    for row in supplier_blobs:
-                        if not row or not row[0]:
-                            continue
-                        content = row[0]
-                        if isinstance(content, (bytes, bytearray)):
-                            content = bytes(content).decode("utf-8-sig")
-                        reader = csv.DictReader(io.StringIO(str(content)))
-                        if not reader.fieldnames:
-                            continue
-                        for field in reader.fieldnames:
-                            if field and field not in headers:
-                                headers.append(field)
-                        records.extend(record for record in reader if record)
-
+                    headers = _find_supplier_csv_headers(conn)
                     if not headers:
                         st.warning("No supplier CSV data was found in scraper_data.")
                     else:
-                        combined = io.StringIO(newline="")
-                        writer = csv.DictWriter(
-                            combined, fieldnames=headers, extrasaction="ignore"
+                        output_dir = Path(THE_BASE_DIR) / "supplier_exports"
+                        output_dir.mkdir(parents=True, exist_ok=True)
+                        _cleanup_old_supplier_exports(output_dir)
+                        part_paths, record_count = _write_supplier_csv_parts(
+                            conn,
+                            output_dir,
+                            datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
+                            headers,
                         )
-                        writer.writeheader()
-                        writer.writerows(records)
-                        st.session_state[prepared_suppliers_key] = (
-                            combined.getvalue().encode("utf-8-sig")
-                        )
-                        st.session_state["prepared_suppliers_count"] = len(records)
+                        st.session_state[prepared_suppliers_key] = [
+                            str(path) for path in part_paths
+                        ]
+                        st.session_state["prepared_suppliers_count"] = record_count
                 except Exception as exc:
                     st.error(f"Unable to prepare supplier data: {exc}")
                 finally:
-                    if cursor is not None:
-                        cursor.close()
                     conn.close()
 
-    prepared_suppliers_csv = st.session_state.get(prepared_suppliers_key)
-    if prepared_suppliers_csv is not None:
-        st.download_button(
-            label="Download prepared suppliers data",
-            data=prepared_suppliers_csv,
-            file_name=f"suppliers_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.csv",
-            mime="text/csv",
-            key="download_prepared_suppliers_data",
-        )
+    prepared_suppliers_parts = st.session_state.get(prepared_suppliers_key, [])
+    if prepared_suppliers_parts:
         st.write(
-            f"Prepared {st.session_state.get('prepared_suppliers_count', 0):,} supplier records."
+            f"Prepared {st.session_state.get('prepared_suppliers_count', 0):,} "
+            f"supplier records in {len(prepared_suppliers_parts)} CSV part(s)."
         )
+        if len(prepared_suppliers_parts) > 1:
+            st.caption("Each CSV part includes the same header row.")
+        for part_number, part_path in enumerate(prepared_suppliers_parts, start=1):
+            part_path = Path(part_path)
+            label = (
+                "Download prepared suppliers data"
+                if len(prepared_suppliers_parts) == 1
+                else f"Download suppliers CSV part {part_number} of {len(prepared_suppliers_parts)}"
+            )
+            st.download_button(
+                label=label,
+                data=lambda path=part_path: path.read_bytes(),
+                file_name=part_path.name,
+                mime="text/csv",
+                key=f"download_prepared_suppliers_part_{part_number}",
+                on_click="ignore",
+            )
 
 
 def database_management():
