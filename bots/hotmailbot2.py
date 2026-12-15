@@ -6389,8 +6389,8 @@ def enter_code_and_click_next_after_pass_change_sb(driver, code):
         return False
 
 
-def _check_shutdown_requested():
-    return True
+# def _check_shutdown_requested():
+#     return True
 
 
 SAVE_COOKIES = False
