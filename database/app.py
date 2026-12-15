@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 from datetime import datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine
 import re
 import string
 
@@ -205,6 +205,117 @@ def retry_db_operation(operation_name, operation, retries=5, delay_seconds=1.0):
     raise RuntimeError(
         f"{operation_name} failed after {retries} attempts: {last_error}"
     ) from last_error
+
+
+def insert_sender_recipients_with_retry(
+    df,
+    chunk_size=10000,
+    retries=5,
+    delay_seconds=1.0,
+):
+    if "server_ip" not in df.columns:
+        return False, "Recipient upload is missing the server_ip column."
+
+    blank_server_rows = int(df["server_ip"].astype("string").str.strip().eq("").sum())
+    if blank_server_rows:
+        return (
+            False,
+            f"Recipient upload is incomplete: {blank_server_rows} rows do not have a server assigned.",
+        )
+
+    total_rows = len(df)
+    if total_rows == 0:
+        return True, "Inserted 0 rows into sender_recipients."
+
+    db_config = get_db_config()
+    engine = create_engine(
+        URL.create(
+            "mysql+pymysql",
+            username=db_config["user"],
+            password=db_config["password"],
+            host=db_config["host"],
+            database=db_config["database"],
+            query={"charset": db_config.get("charset", "utf8mb4")},
+        )
+    )
+    chunk_size = min(max(int(chunk_size), 1), 10000)
+    total_chunks = math.ceil(total_rows / chunk_size)
+    progress_bar = st.progress(0.0)
+    status_text = st.empty()
+    inserted = 0
+
+    try:
+        for chunk_index, start in enumerate(range(0, total_rows, chunk_size), start=1):
+            chunk_df = df.iloc[start : start + chunk_size]
+            last_error = None
+
+            for attempt in range(1, retries + 1):
+                connection = None
+                try:
+                    connection = engine.connect()
+                    transaction = connection.begin()
+                    chunk_df.to_sql(
+                        name="sender_recipients",
+                        con=connection,
+                        if_exists="append",
+                        index=False,
+                        method="multi",
+                    )
+                    transaction.commit()
+                    last_error = None
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    if connection is not None:
+                        try:
+                            connection.rollback()
+                        except Exception:
+                            try:
+                                connection.invalidate()
+                            except Exception:
+                                pass
+                        try:
+                            connection.close()
+                        except Exception:
+                            pass
+                        connection = None
+                    engine.dispose()
+                    if attempt < retries:
+                        status_text.text(
+                            f"Chunk {chunk_index}/{total_chunks} failed "
+                            f"(attempt {attempt}/{retries}); rolling back and retrying..."
+                        )
+                        time.sleep(delay_seconds)
+                finally:
+                    if connection is not None:
+                        try:
+                            connection.close()
+                        except Exception:
+                            pass
+
+            if last_error is not None:
+                return (
+                    False,
+                    f"Recipient upload chunk {chunk_index}/{total_chunks} "
+                    f"failed after {retries} attempts: {last_error}",
+                )
+
+            inserted += len(chunk_df)
+            progress_fraction = inserted / total_rows
+            progress_bar.progress(
+                progress_fraction,
+                text=(
+                    f"Uploaded {inserted:,} / {total_rows:,} rows into "
+                    f"sender_recipients ({progress_fraction * 100:.2f}%)."
+                ),
+            )
+
+        status_text.text(
+            f"Finished uploading {inserted:,} rows into sender_recipients."
+        )
+        return True, f"Inserted {inserted} rows into sender_recipients."
+    finally:
+        engine.dispose()
 
 
 def get_alibaba_db_connection():
@@ -3530,6 +3641,9 @@ def enrich_familybot_card_details(df):
 def insert_into_db(
     table_name, df, server_ip=None, bot_type=None, overwrite=False, chunk_size=30000
 ):
+    if table_name == "sender_recipients":
+        return insert_sender_recipients_with_retry(df, chunk_size=chunk_size)
+
     conn = get_db_connection()
     if conn is None:
         return False, "No database connection"
@@ -3543,21 +3657,6 @@ def insert_into_db(
             if not success:
                 return False, enriched
             df = enriched
-
-        if table_name == "sender_recipients":
-            if "server_ip" not in df.columns:
-                return False, "Recipient upload is missing the server_ip column."
-            blank_server_rows = int(
-                df["server_ip"].astype("string").str.strip().eq("").sum()
-            )
-            if blank_server_rows > 0:
-                return (
-                    False,
-                    f"Recipient upload is incomplete: {blank_server_rows} rows do not have a server assigned.",
-                )
-            # success, error = truncate_table(table_name)
-            # if not success:
-            #     return False, f"Unable to clear {table_name}: {error}"
 
         cursor = conn.cursor()
         if overwrite and table_name == "sender_link":
@@ -3619,77 +3718,23 @@ def insert_into_db(
             return True, f"Inserted 0 rows into {table_name}."
 
         if total_rows > chunk_size:
-            if table_name == "sender_recipients":
-                db_configs = get_db_config()
-                engine = create_engine(
-                    f"mysql+pymysql://{db_configs['user']}:{db_configs['password']}@{db_configs['host']}/{db_configs['database']}"
-                )
-                total_rows = len(df)
-                # Lowering chunk_size to 10,000 prevents MySQL server thread-RAM exhaustion
-                chunk_size = 10000
-
-                if total_rows > 0:
-                    # Initialize Streamlit UI components
-                    progress_bar = st.progress(0.0)
-                    status_text = st.empty()
-
-                    inserted = 0
-                    total_chunks = math.ceil(total_rows / chunk_size)
-
-                    # 3. Explicitly loop through the DataFrame in chunks
-                    for i in range(total_chunks):
-                        start_idx = i * chunk_size
-                        end_idx = min(start_idx + chunk_size, total_rows)
-
-                        # Slice the DataFrame (pandas uses memory views, so it does not duplicate data)
-                        chunk_df = df.iloc[start_idx:end_idx]
-
-                        # Upload this specific chunk using optimized multi-row inserts
-                        chunk_df.to_sql(
-                            name=table_name,
-                            con=engine,
-                            if_exists="append",
-                            index=False,
-                            method="multi",
-                        )
-
-                        # 4. Update progress metrics immediately after the chunk completes
-                        inserted += len(chunk_df)
-                        progress_percentage = min(inserted / total_rows, 1.0)
-                        # if inserted % 500000 == 0:
-                        #     status_text.text(
-                        #         f"Gotta breathe for a minute... Uploaded {inserted:,}"
-                        #     )
-                        #     time.sleep(30)
-
-                        progress_bar.progress(progress_percentage)
-                        status_text.text(
-                            f"Uploaded {inserted:,} / {total_rows:,} rows into {table_name}. {min(inserted / total_rows, 1.0) * 100:.2f}% complete."
-                        )
-
-                    # 5. Clean up UI states upon successful completion
-                    status_text.text(
-                        f"Finished uploading all {inserted:,} rows into {table_name}."
-                    )
-
-            else:
-                progress_bar = st.progress(0)
-                status_text = st.empty()
-                inserted = 0
-                for start in range(0, total_rows, chunk_size):
-                    chunk_values = values[start : start + chunk_size]
-                    cursor.executemany(query, chunk_values)
-                    if table_name == "familybot_extracted_family_links":
-                        cursor.executemany(history_query, chunk_values)
-                    conn.commit()
-                    inserted += len(chunk_values)
-                    progress_bar.progress(min(inserted / total_rows, 1.0))
-                    status_text.text(
-                        f"Uploaded {inserted} / {total_rows} rows into {table_name}. {min(inserted / total_rows, 1.0) * 100:.2f}% complete."
-                    )
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+            inserted = 0
+            for start in range(0, total_rows, chunk_size):
+                chunk_values = values[start : start + chunk_size]
+                cursor.executemany(query, chunk_values)
+                if table_name == "familybot_extracted_family_links":
+                    cursor.executemany(history_query, chunk_values)
+                conn.commit()
+                inserted += len(chunk_values)
+                progress_bar.progress(min(inserted / total_rows, 1.0))
                 status_text.text(
-                    f"Finished uploading {inserted} / {total_rows} rows into {table_name}."
+                    f"Uploaded {inserted} / {total_rows} rows into {table_name}. {min(inserted / total_rows, 1.0) * 100:.2f}% complete."
                 )
+            status_text.text(
+                f"Finished uploading {inserted} / {total_rows} rows into {table_name}."
+            )
         else:
             cursor.executemany(query, values)
             if table_name == "familybot_extracted_family_links":
