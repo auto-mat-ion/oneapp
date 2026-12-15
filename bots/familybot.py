@@ -1160,7 +1160,7 @@ def get_proxy():
         connection.start_transaction()
         cursor = connection.cursor()
         cursor.execute(
-            "SELECT proxy_str FROM processing_proxy "
+            "SELECT proxy_str FROM familybot_proxy_processing_proxy "
             "WHERE server_ip = %s AND bot_type = %s "
             "ORDER BY proxy_ip ASC LIMIT 1 FOR UPDATE",
             (SERVER_IP, BOT_TYPE),
@@ -1171,7 +1171,7 @@ def get_proxy():
             return row[0]
 
         cursor.execute(
-            "SELECT proxy_ip, proxy_str FROM available_proxy "
+            "SELECT proxy_ip, proxy_str FROM familybot_proxy_available_proxy "
             "WHERE proxy_str IS NOT NULL ORDER BY proxy_ip ASC LIMIT 1 "
             "FOR UPDATE SKIP LOCKED"
         )
@@ -1182,12 +1182,12 @@ def get_proxy():
 
         proxy_ip, proxy_str = row
         cursor.execute(
-            "INSERT INTO processing_proxy (bot_type, date_time, server_ip, proxy_str) "
+            "INSERT INTO familybot_proxy_processing_proxy (bot_type, date_time, server_ip, proxy_str) "
             "VALUES (%s, %s, %s, %s)",
             (BOT_TYPE, datetime.now(timezone.utc), SERVER_IP, proxy_str),
         )
         cursor.execute(
-            "DELETE FROM available_proxy WHERE proxy_ip = %s",
+            "DELETE FROM familybot_proxy_available_proxy WHERE proxy_ip = %s",
             (proxy_ip,),
         )
         if cursor.rowcount != 1:
@@ -1214,7 +1214,7 @@ def mark_proxy_as_used():
         connection.start_transaction()
         cursor = connection.cursor()
         cursor.execute(
-            "SELECT proxy_ip, proxy_str FROM processing_proxy "
+            "SELECT proxy_ip, proxy_str FROM familybot_proxy_processing_proxy "
             "WHERE server_ip = %s AND bot_type = %s "
             "ORDER BY proxy_ip ASC LIMIT 1 FOR UPDATE",
             (SERVER_IP, BOT_TYPE),
@@ -1226,12 +1226,12 @@ def mark_proxy_as_used():
 
         proxy_ip, proxy_str = row
         cursor.execute(
-            "INSERT INTO used_proxy (bot_type, date_time, server_ip, proxy_str) "
+            "INSERT INTO familybot_proxy_used_proxy (bot_type, date_time, server_ip, proxy_str) "
             "VALUES (%s, %s, %s, %s)",
             (BOT_TYPE, datetime.now(timezone.utc), SERVER_IP, proxy_str),
         )
         cursor.execute(
-            "DELETE FROM processing_proxy "
+            "DELETE FROM familybot_proxy_processing_proxy "
             "WHERE proxy_ip = %s AND server_ip = %s AND bot_type = %s",
             (proxy_ip, SERVER_IP, BOT_TYPE),
         )
