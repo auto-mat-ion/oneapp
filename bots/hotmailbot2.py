@@ -7650,6 +7650,31 @@ def smtp_process_resetup(driver, new_profile_data):
     return False, message
 
 
+def smtp_process_resetup_app2(driver, new_profile_data):
+    retries = 0
+    message = "Fail"
+    while retries < 3:
+        _check_shutdown_requested()
+        try:
+            status, message = entire_smtp_process_sb(driver, new_profile_data)
+            if status:
+                return True, message
+            else:
+                print(
+                    f"{new_profile_data.get('email')} : SMTP ERROR -> {message} Retrying..."
+                )
+        except Exception as e:
+            _check_shutdown_requested()
+            click_looks_good_button_sb(driver)
+            print(
+                f"{new_profile_data.get('email')} : Exception during SMTP process: {str(e)}"
+            )
+        retries += 1
+        time.sleep(3)
+    print(f"{new_profile_data.get('email')} : Out of retries...")
+    return False, message
+
+
 def initialize_new_profile_sb(new_profile_data):
     """
     Creating a new chrome profile.
@@ -8135,7 +8160,7 @@ def resetup_smtp_app2(new_profile_data):
         else:
             print(f"{email_address}: No stay signed in button/btn found")
 
-        status, error = entire_smtp_process_sb(driver, new_profile_data)
+        status, error = smtp_process_resetup_app2(driver, new_profile_data)
         if status:
             print(f"{email_address}: Finalising")
             # new_profile_logger(
