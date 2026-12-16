@@ -6070,6 +6070,18 @@ def delete_message_sb(message_id: str):
         return False
 
 
+def clear_inbox_sb(email_token):
+    try:
+        message_id = None
+        ok, messages = fetch_messages_sb(email_token)
+        for message in messages:
+            message_id = message.get("id")
+            delete_message_sb(message_id)
+    except:
+        pass
+    return True, ""
+
+
 def wait_for_code_sb(email_token, timeout=120, poll_interval=3):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -7957,6 +7969,7 @@ def resetup_smtp(new_profile_data):
         recovery = new_profile_data.get("recovery")
         recovery_email = recovery
         status, email_token = get_email_token_sb(recovery_email=recovery)
+        clear_inbox_sb(email_token)
         if not status:
             print(
                 f"{email_address}: Error getting email token for recovery email: {email_token}"
@@ -8031,7 +8044,7 @@ def resetup_smtp(new_profile_data):
             print(f"{email_address}: Clicked stay signed in button")
         else:
             print(f"{email_address}: No stay signed in button/btn found")
-
+        clear_inbox_sb(email_token)
         status, error = smtp_process_resetup(driver, new_profile_data)
         if status:
             print(f"{email_address}: Finalising")
@@ -8327,7 +8340,7 @@ def run_resetup_app2(country=None):
     _start_shutdown_watcher()
 
     print(
-        f"Starting Resetupbot for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
+        f"Starting Resetupbot2 for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
     )
     while True:
         if SHUTDOWN_REQUESTED:
