@@ -8039,11 +8039,20 @@ def resetup_smtp(new_profile_data):
             return False, "Error entering code"
         _check_shutdown_requested()
         time.sleep(1)
+        if cancel_setup_passkey_sb(driver):
+            print(f"{email_address}: Cancelled passkey setup page")
+        else:
+            print(f"{email_address}: No passkey setup page found")
+        _check_shutdown_requested()
+        time.sleep(1)
         print(f"{email_address}: Checking if stay signed in page is present")
         if click_stay_signed_in_button_sb(driver):
             print(f"{email_address}: Clicked stay signed in button")
         else:
             print(f"{email_address}: No stay signed in button/btn found")
+        _check_shutdown_requested()
+        time.sleep(1)
+
         clear_inbox_sb(email_token)
         status, error = smtp_process_resetup(driver, new_profile_data)
         if status:
