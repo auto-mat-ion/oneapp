@@ -33,7 +33,7 @@ except ImportError:  # fallback if SQLAlchemy is unavailable
 import pandas as pd
 import subprocess
 
-SMTP_VERSION = "v2.1.0.0"
+SMTP_VERSION = "v2.1.0.1"
 
 APP2_SERVERS = []
 OLD_SENDERS_SERVERS = []
@@ -3290,7 +3290,7 @@ def _main_batches(
 
     while round_idx < SUBSEQUENT_BATCHES:
         batch_start_time = time.monotonic()
-        update_server_status(f"Running - b{round_idx + 1}")
+        # update_server_status(f"Running - b{round_idx + 1} : ")
         if _shutdown.is_set() and _shutdown_reason:
             log("Shutdown: stopping batch rounds. Reason: " + _shutdown_reason)
             break
@@ -3315,7 +3315,9 @@ def _main_batches(
         _reset_account_status()
         active_states = [s for s in account_states if not s.failed]
         log(f"Active accounts for this batch: {len(active_states)}\n\n{'=' * 55}\n")
-
+        update_server_status(
+            f"Running - b{round_idx + 1} : {len(active_states)} acc : {len(accounts.accounts) - len(active_states)} failed"
+        )
         if not active_states:
             break
 

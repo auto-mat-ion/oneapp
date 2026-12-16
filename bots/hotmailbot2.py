@@ -8039,6 +8039,26 @@ def resetup_smtp(new_profile_data):
             return False, "Error entering code"
         _check_shutdown_requested()
         time.sleep(1)
+
+        if is_your_account_has_been_locked_page_sb(driver):
+            print(f"{email_address}: Account has been locked page found")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Account has been locked page found"
+            # )
+            return False, "ACCOUNT_LOCKED"
+        time.sleep(1)
+        # print(f"{email_address}: Is your security info")
+        # if click_looks_good_button_sb(driver):
+        #     print(f"{email_address}: Clicked looks good button")
+        # print(f"{email_address}: Checking if quick note page is present")
+        # time.sleep(1)
+        # if click_next_if_a_quick_note_page_sb(driver):
+        #     print(f"{email_address}: Clicked next on quick note page")
+        # else:
+        #     print(f"{email_address}: No quick note page found")
+        # _check_shutdown_requested()
+        # print(f"{email_address}: Checking if passkey setup page is present")
+        # time.sleep(1)
         if cancel_setup_passkey_sb(driver):
             print(f"{email_address}: Cancelled passkey setup page")
         else:

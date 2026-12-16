@@ -1252,15 +1252,16 @@ def mark_proxy_as_used():
 def initialize_new_profile_driver():
     try:
         # Driver startup can be slow; only protect the shared registry update.
-        proxy = get_proxy()
+        # proxy = get_proxy()
 
         user_data_dir = "NONE"
+        proxy = "NONE"
 
         if SAVE_COOKIES:
             driver = Driver(
                 uc=True,
                 # browser="firefox",
-                proxy=proxy,
+                # proxy=proxy,
                 binary_location=chrome_location,
                 extension_dir=extension_dir,
                 locale_code="en",
@@ -1269,7 +1270,7 @@ def initialize_new_profile_driver():
             driver = Driver(
                 uc=True,
                 # browser="firefox",
-                proxy=proxy,
+                # proxy=proxy,
                 binary_location=chrome_location,
                 extension_dir=extension_dir,
                 locale_code="en",
@@ -10789,10 +10790,10 @@ def run_familybot(country=None, concurrent=1):
                 keep_alive(current_action=current_action)
                 return "NO_CARDS"
 
-            # time.sleep(3)
+            time.sleep(3)
 
-            # connect_new_random()
-            # time.sleep(3)
+            connect_new_random()
+            time.sleep(3)
             try:
                 with ThreadPoolExecutor(max_workers=CONCURRENT_WINDOWS) as executor:
                     pending = {
