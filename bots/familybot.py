@@ -6842,6 +6842,8 @@ def affirm_congrats_card_added_italy(driver):
                     'h2[role="presentation"]',
                 )
 
+                AFFIRM_CONGRATS_ELEMENT1 = (By.CSS_SELECTOR, 'h1[id*="title"]')
+
                 START_BTN_ELEMENT = (
                     By.CSS_SELECTOR,
                     'button[id*="primaryButton"]',
@@ -6851,10 +6853,14 @@ def affirm_congrats_card_added_italy(driver):
                     By.CSS_SELECTOR,
                     'div[data-testid="ModalContent"] >div button',
                 )
-
-                affirm_congrats_element = WebDriverWait(driver, 1).until(
-                    EC.visibility_of_element_located(AFFIRM_CONGRATS_ELEMENT)
-                )
+                try:
+                    affirm_congrats_element = WebDriverWait(driver, 1).until(
+                        EC.visibility_of_element_located(AFFIRM_CONGRATS_ELEMENT)
+                    )
+                except:
+                    affirm_congrats_element = WebDriverWait(driver, 1).until(
+                        EC.visibility_of_element_located(AFFIRM_CONGRATS_ELEMENT1)
+                    )
 
                 if (
                     (
@@ -9086,7 +9092,6 @@ def get__premium_italy(driver, new_profile_data):
                     retries -= 1
                     driver.refresh()
                     # regroup_for_reauthentication(driver, new_profile_data)
-
                 else:
                     card_success = True
                     log_card_usage(card_details_dict)
