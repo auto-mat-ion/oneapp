@@ -16,6 +16,7 @@ from urllib3.util.retry import Retry
 
 import pandas as pd
 
+import random
 from google import genai
 from google.genai import types
 import requests
@@ -125,6 +126,7 @@ class AccountManager:
         self.message_manager: MessageManager | None = None
         self._log("Account manager initialized; loading stored message history.")
         self.load_previous_messages(chat_history)
+        self.process_batch_count = 1
 
     def _log(self, message: str, status: str = "SUCCESS") -> None:
         log(f"{self.email} : {message}", status=status)
@@ -430,28 +432,76 @@ class AccountManager:
             self._persist_last_message_id(str(latest_message_id))
             return True
 
+        if self.process_batch_count <= 0:
+            self._log(
+                f"Invalid conversation batch size {self.process_batch_count}; "
+                "no messages were processed.",
+                status="ERROR",
+            )
+            return False
+
         grouped_messages: dict[str, list[dict[str, Any]]] = {}
+        batch_messages: list[dict[str, Any]] = []
         for message in new_messages:
             if self._is_bot_message(message):
+                batch_messages.append(message)
                 continue
             sender_email = self._message_sender_email(message)
-            if sender_email:
-                grouped_messages.setdefault(sender_email, []).append(message)
+            if not sender_email:
+                batch_messages.append(message)
+                continue
+            if (
+                sender_email not in grouped_messages
+                and len(grouped_messages) >= self.process_batch_count
+            ):
+                break
+            grouped_messages.setdefault(sender_email, []).append(message)
+            batch_messages.append(message)
 
             self._log(
                 f"Grouped incoming messages into {len(grouped_messages)} sender conversation(s)."
             )
-        saved_messages: list[dict[str, Any]] = list(new_messages)
+
+        if not grouped_messages:
+            self._log(
+                "No incoming sender conversations were available to process; "
+                "leaving the message cursor unchanged."
+            )
+            return False
+
+        selected_senders = set(grouped_messages)
+        saved_messages = [
+            message
+            for message in batch_messages
+            if (
+                not self._is_bot_message(message)
+                and self._message_sender_email(message) in selected_senders
+            )
+            or (
+                self._is_bot_message(message)
+                and str(message.get("to") or message.get("to_") or "").strip().lower()
+                in selected_senders
+            )
+        ]
         for sender_email, sender_messages in grouped_messages.items():
             self._process_sender_messages(
-                sender_email, sender_messages, new_messages, saved_messages
+                sender_email, sender_messages, batch_messages, saved_messages
             )
 
         self._log(f"Saving {len(saved_messages)} message(s) to the chat database.")
         self.database_manager.insert_chat_data(saved_messages)
         self.chat_history.extend(saved_messages)
         self._log("Chat data saved and in-memory account history updated.")
-        self._persist_last_message_id(str(latest_message_id))
+        processed_message_id = next(
+            (
+                message.get("microsoft_email_id")
+                for message in reversed(batch_messages)
+                if message.get("microsoft_email_id")
+            ),
+            None,
+        )
+        if processed_message_id:
+            self._persist_last_message_id(str(processed_message_id))
         self._log("New email processing completed successfully.")
         return True
 
@@ -499,7 +549,7 @@ class AccountManager:
         previous_messages: list[dict[str, str]] | None = None,
         *,
         access_token: str | None = None,
-        limit: int = 30,
+        limit: int = 60,
     ) -> list[dict[str, str]]:
         if previous_messages is not None:
             self._log(
@@ -1632,7 +1682,8 @@ def runner() -> None:
         ai_chatbot = AiChatbot()
         initialized_accounts = init_accs(database_manager, token_manager, ai_chatbot)
         account_managers = [
-            account["account_manager_instance"] for account in initialized_accounts
+            account["account_manager_instance"]
+            for account in initialized_accounts[50:60]
         ]
 
         # return account_managers
@@ -1649,7 +1700,20 @@ def runner() -> None:
     with ThreadPoolExecutor(
         max_workers=max_workers, thread_name_prefix="replybot"
     ) as executor:
+        active_period_started = time.monotonic()
         while True:
+            if (
+                time.monotonic() - active_period_started
+                >= timedelta(hours=1).total_seconds()
+            ):
+                break_duration = timedelta(hours=2).total_seconds()
+                log("One hour of polling completed; pausing for two hours.")
+                time.sleep(break_duration)
+                active_period_started = time.monotonic()
+
+            # Loop every five minutes
+            start_time = datetime.now().astimezone(UTC).replace(tzinfo=None)
+
             log(f"Starting message check for {len(account_managers)} account(s).")
             futures = {
                 executor.submit(handle_new_messages, account_manager): account_manager
@@ -1664,6 +1728,16 @@ def runner() -> None:
                         f"Worker failed unexpectedly: {exc}", status="ERROR"
                     )
 
+            # POLL_INTERVAL_SECONDS 5 minutes from start
+
+            POLL_INTERVAL_SECONDS = max(
+                10,
+                (
+                    start_time.timestamp()
+                    + timedelta(minutes=5).total_seconds()
+                    - datetime.now().astimezone(UTC).replace(tzinfo=None).timestamp()
+                ),
+            )
             log(
                 f"All account checks finished; next check in "
                 f"{POLL_INTERVAL_SECONDS} seconds."
@@ -1673,19 +1747,23 @@ def runner() -> None:
 
 # account_managers = runner()
 
-database_manager = DatabaseManager()
-token_manager = _get_token_manager()
-ai_chatbot = AiChatbot()
+# acc_man = random.choice(account_managers)
+
+# database_manager = DatabaseManager()
+# token_manager = _get_token_manager()
+# ai_chatbot = AiChatbot()
 
 # token_manager.load_cache()
 
-acc_man = AccountManager(
-    "aasha6118071994@outlook.com",
-    token_manager,
-    chat_history=[],
-    last_microsoft_message_id=None,
-    database_manager=database_manager,
-    ai_chatbot=ai_chatbot,
-)
+# acc_man = AccountManager(
+#     "ceylincydnei5317@outlook.com",
+#     token_manager,
+#     chat_history=[],
+#     last_microsoft_message_id=None,
+#     database_manager=database_manager,
+#     ai_chatbot=ai_chatbot,
+# )
 
-handle_new_messages(acc_man)
+# handle_new_messages(acc_man)
+
+runner()
