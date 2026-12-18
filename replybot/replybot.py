@@ -1683,7 +1683,7 @@ def runner() -> None:
         initialized_accounts = init_accs(database_manager, token_manager, ai_chatbot)
         account_managers = [
             account["account_manager_instance"]
-            for account in initialized_accounts[50:60]
+            for account in initialized_accounts[-20:]
         ]
 
         # return account_managers
