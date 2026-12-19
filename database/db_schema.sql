@@ -1012,3 +1012,27 @@ CREATE TABLE
     server_ip VARCHAR(45) NULL,
     proxy_str VARCHAR(200) NULL
   ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS webde_input_emails (
+    email_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NULL,
+    pass VARCHAR(255) NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
+  IF NOT EXISTS webde_accounts_details (
+    account_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    bot_type VARCHAR(50) NULL,
+    date_time DATETIME NULL,
+    email VARCHAR(255) NULL,
+    password VARCHAR(255) NULL,
+    proxy_used VARCHAR(255) NULL,
+    country VARCHAR(100) NULL,
+    has_recovery_email VARCHAR(10) NULL,
+    recovery_email VARCHAR(255) NULL,
+    app_password TEXT NULL,
+    has_recovery_phone VARCHAR(10) NULL,
+    recovery_phone_number VARCHAR(50) NULL
+  ) ENGINE = InnoDB;

@@ -6642,7 +6642,7 @@ def scraper_management():
         uploaded_file = st.file_uploader(
             "Upload a TXT file",
             type=["txt"],
-            max_upload_size=3072,
+            max_upload_size=5072,
             key="scraper_input_txt_upload",
         )
         submitted = st.form_submit_button("Distribute input", type="primary")
