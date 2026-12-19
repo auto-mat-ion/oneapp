@@ -1668,6 +1668,114 @@ class AccountManager:
             pass
 
 
+class AccountManagerwebde:
+    def __init__(self, part: int, batch_num: Optional[int] = None):
+        self.part = part
+        self.accounts: List[Dict] = []
+        self.batch_number = batch_num
+        self._load()
+
+    def _load(self):
+        def _load_once():
+            conn = _get_db_connection()
+            if conn is None:
+                raise RuntimeError("unable to connect to database for accounts")
+
+            try:
+                cursor = conn.cursor()
+                # query = (
+                #     f"SELECT email, pass, recovery FROM {_get_sender_accounts_table()} "
+                #     "WHERE server_ip = %s AND COALESCE(country, '') = %s "
+                # )
+
+                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s "
+
+                params = [SERVER_IP]
+                # if BATCH_NUMBER:
+                #     query += " AND batch = %s "
+                #     params.append(f"batch_{BATCH_NUMBER}")
+                query += " LIMIT 2000 OFFSET 0"
+                cursor.execute(query, params)
+                rows = cursor.fetchall()
+                cursor.close()
+
+                accounts = []
+                for row in rows:
+                    if not row or row[0] is None:
+                        continue
+                    email = str(row[0]).strip()
+                    password = str(row[1]).strip()
+                    recovery = (
+                        str(row[2]).strip()
+                        if len(row) > 2 and row[2] is not None
+                        else ""
+                    )
+                    if not email:
+                        continue
+                    accounts.append(
+                        {
+                            "email": email,
+                            "password": password,
+                            "recovery": recovery,
+                            "creation_date": "",
+                        }
+                    )
+                if self.batch_number in {1, 2, 3}:
+                    accounts = accounts[: round(len(accounts) / 2)]
+                elif self.batch_number in {4, 5, 6}:
+                    accounts = accounts[round(len(accounts) / 2) :]
+
+                self.accounts = accounts
+                log(f"Accounts: {len(self.accounts)}")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"failed to load accounts from database: {exc}"
+                ) from exc
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+        _run_with_retry("load accounts from database", _load_once, default=None)
+
+    def mark_done(self, account: Dict):
+        try:
+            now = datetime.now()
+            with _file_lock:
+                _deferred_account_updates.append(
+                    (account["email"], now, SERVER_IP, COUNTRY)
+                )
+                _append_to_file(
+                    PROCESSED_FILE,
+                    f"{account['email']:40s} | {account['password']:20s} | {account.get('recovery', ''):30s} | {account.get('creation_date', ''):15s} | {now.strftime('%Y-%m-%d %H:%M:%S')}",
+                )
+        except Exception:
+            pass
+
+    def mark_failed(self, account: Dict, reason: str):
+        try:
+            now = datetime.now()
+            with _file_lock:
+                _deferred_failed_accounts.append(
+                    (
+                        account["email"],
+                        account["password"],
+                        account.get("recovery", ""),
+                        COUNTRY,
+                        SERVER_IP,
+                        reason,
+                        now,
+                    )
+                )
+                _append_to_file(
+                    FAILED_FILE,
+                    f"{account['email']:40s} | {account['password']:20s} | {account.get('recovery', ''):30s} | {account.get('creation_date', ''):15s} | {reason:50s} | {now.strftime('%Y-%m-%d %H:%M:%S')}",
+                )
+        except Exception:
+            pass
+
+
 def make_session() -> requests.Session:
     s = requests.Session()
     retry = Retry(
@@ -1813,6 +1921,16 @@ def build_html(text: str, hyperlink: str, link: str) -> str:
     )
 
 
+def build_html_webde(text: str, hyperlink: str, link: str) -> str:
+    # text = text.replace("\n", "<br>")
+    # return (
+    #     f'<html><body><div style="font-family:Arial,sans-serif;'
+    #     f'font-size:14px;color:#333;">{text}<br><br>'
+    #     f'<a href="{link}">{hyperlink}</a></div></body></html>'
+    # )
+    return f"{text}\n\n{hyperlink}: {link}"
+
+
 def _short(email: str) -> str:
     local = email.split("@")[0]
     return local[:8] + ".." if len(local) > 10 else local
@@ -1859,6 +1977,48 @@ def process_account_batch_looper(
     for mess_num in range(EMAIL_ROUNDS):
         h, link, subj, body = content.get()
         result = process_account_batch(
+            state,
+            recipients,
+            content,
+            accounts,
+            mess_num=mess_num,
+            h=h,
+            link=link,
+            subj=subj,
+            body=body,
+        )
+
+        if result.get("failed") or result.get("skipped"):
+            return result
+
+        if state.sent == 0:
+            log(f"  - {_short(state.account['email'])}: no emails sent; skipping")
+            return {"skipped": True}
+        if state.completed:
+            log(f"  - {_short(state.account['email'])}: completed sending")
+            return result
+        if _shutdown.is_set():
+            log(f"  - {_short(state.account['email'])}: shutdown initiated; skipping")
+            return {"skipped": True}
+
+        if result.get("sent"):
+            total_sent += result["sent"]
+
+    state.batch_round += 1
+    return result
+
+
+def process_account_batch_looper_webde(
+    state: AccountState,
+    recipients: "RecipientManager",
+    content: "ContentManager",
+    accounts: AccountManager,
+) -> Dict:
+    total_sent = 0
+
+    for mess_num in range(EMAIL_ROUNDS):
+        h, link, subj, body = content.get()
+        result = process_account_batch_webde(
             state,
             recipients,
             content,
@@ -2094,6 +2254,121 @@ def process_account_batch(
         }
     finally:
         session.close()
+
+
+def process_account_batch_webde(
+    state: AccountState,
+    recipients: "RecipientManager",
+    content: "ContentManager",
+    accounts: AccountManager,
+    mess_num: int,
+    h: str,
+    link: str,
+    subj: str,
+    body: str,
+) -> Dict:
+    global SAMPLE_RECIPIENT_EMAIL
+    if _shutdown.is_set() or state.failed or not recipients.has_more():
+        if _shutdown.is_set():
+            log("Shutdown initiated!")
+        elif state.failed:
+            log("Account has failed")
+        elif not recipients.has_more():
+            print("No more recipients")
+        else:
+            print("Account unable to process")
+        return {"skipped": True}
+
+    # session = make_session()
+    try:
+        EMAIL_USER = state.account["email"]
+        email = EMAIL_USER
+        EMAIL_PASS = state.account["recovery"]
+        log(f"[{state.account_idx + 1}/{state.total_accounts}] {EMAIL_USER}")
+        if not state.started:
+            state.started = True
+
+        if state.batch_round == 0:
+            if mess_num == 0:
+                batch_size = 1
+                label = "warmup-m1"
+            else:
+                batch_size = 1
+                # label = "warmup-m2"
+                label = f"warmup-m{mess_num + 1}"
+
+        else:
+            if mess_num == 0:
+                batch_size = 1
+                label = f"b{state.batch_round + 1}-m1"
+            else:
+                batch_size = 1
+                label = f"b{state.batch_round + 1}-m{mess_num + 1}"
+
+        if mess_num == 0:
+            batch = ["galandechan@affworker.com"]
+        else:
+            batch = recipients.get_batch(batch_size)
+        if not batch:
+            state.completed = True
+            return {"skipped": True}
+
+        html = build_html_webde(body, h, link)
+        # print(html)
+        wait_for_pause_clear()
+        # with _connect_lock:
+        RECIPIENT, SUBJECT, BODY = batch[0], subj, html
+        ok, err = send_email_webde(EMAIL_USER, EMAIL_PASS, batch[0], subj, html)
+
+        if not ok:
+            # log(f"Error sending email for account {state.account['email']}: {err}")
+            recipients.return_batch(batch)
+            log(f"  ✗ {_short(email)} {label} : {err} ")
+
+            state.failed = True
+            state.error = f"{label.upper()}_FAIL:{err}"
+            _log_account_status(False)
+            return {
+                "failed": True,
+                "error": state.error,
+                "sent": 0,
+                "batch_success": 0,
+                "batch_fail": len(batch),
+                "label": label,
+            }
+
+        state.sent += len(batch)
+        recipients.mark_sent(len(batch))
+        log_sent(batch)
+        log(f"  ✓ {_short(email)} {label} : {len(batch)} rcpts")
+        _log_account_status(True)
+        # time.sleep(STAGGER_)
+
+        if state.batch_round == 0:
+            delay = random.uniform(BATCH_DELAY_MIN, BATCH_DELAY_MAX)
+            if _shutdown.wait(delay):
+                return {"skipped": True}
+
+        if state.batch_round > SUBSEQUENT_BATCHES + 1:
+            state.completed = True
+            # _log_account_status(True)
+            return {
+                "completed": True,
+                "sent": len(batch),
+                "batch_success": len(batch),
+                "batch_fail": 0,
+                "label": label,
+            }
+
+        return {
+            "sent": len(batch),
+            "batch_success": len(batch),
+            "batch_fail": 0,
+            "label": label,
+        }
+    finally:
+        pass
+        # session.close()
 
 
 def _safe_divide(numerator: int | float, denominator: int | float) -> float:
@@ -3077,6 +3352,30 @@ def _manual_shutdown_watcher():
         time.sleep(5)
 
 
+def _manual_shutdown_watcher_webde():
+    global _shutdown_watcher_started, _shutdown_reason
+    last_shutdown_timestamp = None
+    # return
+    while True:
+        if _shutdown.is_set() and _shutdown_reason == "manual":
+            _shutdown_watcher_started = False
+            return
+        continue
+        if check_manual_shutdown_signal():
+            now = datetime.now(UTC)
+            if last_shutdown_timestamp is None or (
+                now - last_shutdown_timestamp
+            ) > timedelta(seconds=1):
+                last_shutdown_timestamp = now
+                log("** Manual shutdown signal received from database.**")
+                _shutdown_reason = "manual"
+                _shutdown.set()
+                _shutdown_watcher_started = False
+                return
+
+        time.sleep(5)
+
+
 def _cleanup_batch_memory(run_state):
     global _shared_cache
 
@@ -3215,7 +3514,7 @@ def _main_batches(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
     if stop_loading_if_manual_shutdown():
         return
-    SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    # SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     if stop_loading_if_manual_shutdown():
@@ -3331,6 +3630,378 @@ def _main_batches(
                     break
                 if not recipients.has_more():
                     break
+                futures[
+                    executor.submit(
+                        process_account_batch_looper,
+                        state,
+                        recipients,
+                        content,
+                        accounts,
+                    )
+                ] = state
+            print(f"Submitted {len(futures)} accounts for processing.")
+
+            batch_success = 0
+            batch_fail = 0
+            batch_recipients_sent = 0
+            print("Waiting for account processing to complete...")
+            log("=" * 55)
+
+            while futures:
+                done, not_done = wait(futures, timeout=1, return_when=FIRST_COMPLETED)
+
+                if not done and _shutdown.is_set():
+                    log("Shutdown: waiting for remaining accounts...")
+                    break
+
+                for future in done:
+                    state = futures.pop(future)
+                    try:
+                        result = future.result()
+                    except Exception as exc:
+                        log(f"Error processing account future: {exc}")
+                        result = {"skipped": True}
+
+                    if _shutdown.is_set():
+                        log("Shutdown: waiting for remaining accounts...")
+
+                    if result.get("skipped"):
+                        continue
+
+                    if result.get("failed"):
+                        batch_fail += 1
+                    elif result.get("completed"):
+                        batch_success += 1
+
+                    batch_recipients_sent += max(0, int(result.get("sent", 0) or 0))
+
+                    if result.get("failed") and not state.finalized:
+                        try:
+                            error = str(result.get("error") or "")
+                            if "THROTTLE" in error.upper():
+                                state.failed = False
+                                state.finalized = True
+                                stats.update(state.account, False, state.sent)
+                                now = datetime.now()
+                                _deferred_throttled_senders.append(
+                                    (
+                                        state.account["email"],
+                                        state.account["password"],
+                                        state.account.get("recovery", ""),
+                                        COUNTRY,
+                                        SERVER_IP,
+                                        error,
+                                        now,
+                                    )
+                                )
+                            else:
+                                state.finalized = True
+                                accounts.mark_failed(
+                                    state.account, result.get("error", "")
+                                )
+                                stats.update(state.account, False, state.sent)
+                                continue
+                        except:
+                            log(
+                                f"Error marking account {state.account} as failed: {result.get('error', '')}"
+                            )
+
+                    if result.get("completed") and not state.finalized:
+                        state.finalized = True
+                        accounts.mark_done(state.account)
+                        stats.update(state.account, True, state.sent)
+
+                if _shutdown.is_set():
+                    break
+        finally:
+            executor.shutdown(wait=True)
+
+            log(
+                f"\n{'=' * 55}\n\nBatch {round_idx + 1}/{SUBSEQUENT_BATCHES} Finished\n"
+            )
+            log(f"Sent:       {total_rcpt - recipients.remaining()}/{total_rcpt}\n\n")
+            final_stats = stats.get_stats()
+            log(
+                f"  Time:       {final_stats['elapsed']:.1f}s = {final_stats['elapsed'] / 60:.1f} minutes : ({final_stats['rate']:.1f}/s)"
+            )
+            stats.record_batch(
+                batch_recipients_sent,
+                time.monotonic() - batch_start_time,
+            )
+
+            if not recipients.has_more():
+                log("No recipients left after batch round.")
+                break
+
+            batch_deadline = signal_epoch + (round_idx + 1) * batch_slot_seconds
+            batch_now = time.time()
+            batch_elapsed = batch_now - (signal_epoch + round_idx * batch_slot_seconds)
+            log(
+                f"Batch {round_idx + 1} used its slot for: {batch_elapsed:.1f}s = {batch_elapsed / 60:.1f} minutes"
+            )
+            batch_wait_time = max(random.randint(5, 10), batch_deadline - batch_now)
+            if batch_wait_time > 0 and round_idx < SUBSEQUENT_BATCHES:
+                log(
+                    f"Waiting {batch_wait_time:.1f}s = {batch_wait_time / 60:.1f} minutes before next batch..."
+                )
+                _shutdown.wait(batch_wait_time)
+
+            if _shutdown.is_set():
+                log("Shutdown: stopping batch rounds. Reason: " + _shutdown_reason)
+                continue
+
+        round_idx += 1
+        log("=" * 55)
+
+        for state in account_states:
+            if state.finalized:
+                continue
+            if state.failed and not state.finalized:
+                state.finalized = True
+                accounts.mark_failed(state.account, state.error or "FAILED")
+                stats.update(state.account, False, state.sent)
+
+    processed = stats.get_processed()
+    unused = [a for a in accounts.accounts if a not in processed]
+
+    final_stats = stats.get_stats()
+
+    log("")
+    log("=" * 55)
+    log("DONE")
+    log(f"  Sent:       {final_stats['total_sent']}/{total_rcpt}")
+    log(f"  Sent:       {total_rcpt - recipients.remaining()}/{total_rcpt}")
+    log(
+        f"  Accounts:   ✓{final_stats['ok_count']} ✗{final_stats['fail_count']} (unused: {len(unused)})"
+    )
+    log(f"  Time:       {final_stats['elapsed']:.1f}s ({final_stats['rate']:.1f}/s)")
+    log(f"  Remaining:  {recipients.remaining()} recipients")
+    log("=" * 55)
+    if _shutdown_reason != "manual":
+        flush_db_operations()
+    else:
+        log("Manual shutdown: skipping DB flush.")
+    log("=" * 55)
+
+
+def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY):
+    try:
+        import smtplib
+        from email.mime.text import MIMEText
+
+        msg = MIMEText(BODY)
+        msg["Subject"] = SUBJECT
+        msg["From"] = EMAIL_USER
+        msg["To"] = RECIPIENT
+
+        # server = smtplib.SMTP("smtp.web.de", 587)
+
+        # EMAIL_USER, EMAIL_PASS = "owenrossjnkm694@web.de,NB2EQDRIJA6GXXFVJJTR".split(",")
+
+        with smtplib.SMTP("smtp.web.de", 587) as server:
+            server.starttls()
+            server.login(EMAIL_USER, EMAIL_PASS)
+            server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
+            print(f"Email sent from {EMAIL_USER} to {RECIPIENT}")
+
+        return True, None
+
+    except Exception as e:
+        return False, f"Error sending email from {EMAIL_USER} to {RECIPIENT}: {e}"
+
+
+def _main_batches_web(
+    batch_number: int,
+    app_choice: int,
+    signal_timestamp: datetime | None,
+    part: int,
+    run_state,
+):
+    print("***********************Starting***********************************\n\n")
+    signal_epoch = (
+        signal_timestamp.timestamp() if signal_timestamp is not None else time.time()
+    )
+
+    global \
+        BATCH_NUMBER, \
+        SENDER_APP, \
+        MAX_CONCURRENT_ACCOUNTS, \
+        SUBSEQUENT_BATCHES, \
+        SERVER_IP, \
+        EMAIL_ROUNDS, \
+        SAMPLE_RECIPIENT_EMAIL
+    SENDER_APP = app_choice
+    print(f"Selected {'New' if SENDER_APP == 2 else 'Old'} app.")
+
+    BATCH_NUMBER = str(batch_number)
+    print(f"Selected batch: {BATCH_NUMBER}")
+    if SERVER_IP in OLD_SENDERS_SERVERS:
+        SUBSEQUENT_BATCHES = 24
+    else:
+        SUBSEQUENT_BATCHES = 24
+
+    EMAIL_ROUNDS = 1
+
+    time.sleep(5)
+
+    log("Current settings:")
+    log(f"  SERVER_IP: {SERVER_IP}")
+    log(f"  COUNTRY: {COUNTRY}")
+    log(f"  FIRST_BATCH_BCC: {FIRST_BATCH_BCC}")
+    log(f"  SUBSEQUENT_BATCH_BCC: {SUBSEQUENT_BATCH_BCC}")
+    log(f"  SUBSEQUENT_BATCHES: {SUBSEQUENT_BATCHES}")
+    log(f"  MAX_CONCURRENT_BATCHES: {MAX_CONCURRENT_BATCHES}")
+    log(f"  MAX_CONCURRENT_ACCOUNTS: {MAX_CONCURRENT_ACCOUNTS}")
+    log(f"  BATCH_DELAY: {BATCH_DELAY_MIN}-{BATCH_DELAY_MAX}s")
+    log(f"  STAGGER: {STAGGER_MIN}-{STAGGER_MAX}s")
+    log(f"  SAVE_TO_SENT: {SAVE_TO_SENT}")
+    log("")
+
+    log("=" * 55)
+    log("")
+    log("EMAIL SENDER | Graph API")
+    log(f"Selected batch: {BATCH_NUMBER}")
+    log(
+        f"Config: warmup={FIRST_BATCH_BCC} big={SUBSEQUENT_BATCHES}x"
+        f"{SUBSEQUENT_BATCH_BCC} batch_threads={MAX_CONCURRENT_BATCHES}"
+    )
+    log(f"        account_threads={MAX_CONCURRENT_ACCOUNTS}")
+    log("=" * 55)
+    log(f"PART: {part} | EMAIL_ROUNDS: {EMAIL_ROUNDS}")
+    _clear_shutdown_state()
+    global _shutdown_watcher_started
+    if not _shutdown_watcher_started:
+        threading.Thread(target=_manual_shutdown_watcher, daemon=True).start()
+        _shutdown_watcher_started = True
+
+    def stop_loading_if_manual_shutdown() -> bool:
+        if _shutdown.is_set() and _shutdown_reason == "manual":
+            log("Manual shutdown received while loading data. Stopping.")
+            return True
+        return False
+
+    log("Loading senders. Please wait...")
+
+    accounts = AccountManagerwebde(part)
+    run_state["accounts"] = accounts
+    if stop_loading_if_manual_shutdown():
+        return
+    if not accounts.accounts:
+        log("✗ No accounts. Exiting.")
+        return
+
+    log("Loading content. Please wait...")
+    content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
+    link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
+    if stop_loading_if_manual_shutdown():
+        return
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    content = ContentManager(content_part, link_part)
+    run_state["content"] = content
+    if stop_loading_if_manual_shutdown():
+        return
+    log(f"Loaded content and test mail: {test_mail}")
+
+    if not content.is_valid():
+        log("✗ Missing content (need subjects, texts, links). Exiting.")
+        return
+
+    log("Loading recipients. Please wait...")
+    recipients = RecipientManager(10000000)
+    run_state["recipients"] = recipients
+    if stop_loading_if_manual_shutdown():
+        return
+    if not recipients.queue:
+        log("✗ No recipients. Exiting.")
+        return
+
+    total_acc = len(accounts.accounts)
+    total_rcpt = recipients._total_loaded
+    batch_count = SUBSEQUENT_BATCHES
+    if batch_count <= 0:
+        log("Invalid number of subsequent batches. Exiting.")
+        return
+    max_per_account = (FIRST_BATCH_BCC) + SUBSEQUENT_BATCHES * (SUBSEQUENT_BATCH_BCC)
+    if max_per_account <= 0:
+        log("Invalid recipient capacity per account. Exiting.")
+        return
+    est_accounts_needed = (total_rcpt + max_per_account - 1) // max_per_account
+
+    log(f"Ready: {total_acc} accounts | {total_rcpt} recipients")
+    log(f"Max/account: {max_per_account} | Est. accounts needed: {est_accounts_needed}")
+    log("-" * 55)
+
+    if signal_timestamp is not None:
+        elapsed = datetime.now(UTC) - signal_timestamp
+        wait_seconds = max(0, 0.5 * 60 - elapsed.total_seconds())
+
+        if wait_seconds > 0:
+            log(
+                f"Signal received {elapsed.total_seconds():.1f}s ago. "
+                f"Waiting {wait_seconds:.1f}s before starting run."
+            )
+            _shutdown.wait(wait_seconds)
+            if stop_loading_if_manual_shutdown():
+                return
+
+    if stop_loading_if_manual_shutdown():
+        return
+
+    log("Run signal synced. Starting batch processing...")
+    _start_runtime_watchdog()
+
+    stats = StatsTracker(total_acc, total_rcpt, accounts.accounts)
+    run_state["stats"] = stats
+    account_states = [
+        AccountState(account, idx, total_acc)
+        for idx, account in enumerate(accounts.accounts)
+    ]
+    run_state["account_states"] = account_states
+
+    batch_slot_seconds = 3600
+    round_idx = 0
+    batch_start_time = time.monotonic()
+
+    while round_idx < SUBSEQUENT_BATCHES:
+        batch_start_time = time.monotonic()
+        # update_server_status(f"Running - b{round_idx + 1} : ")
+        if _shutdown.is_set() and _shutdown_reason:
+            log("Shutdown: stopping batch rounds. Reason: " + _shutdown_reason)
+            break
+
+        if not recipients.has_more():
+            log("All recipients consumed.")
+            break
+
+        # MAX_CONCURRENT_ACCOUNTS = 1
+        MAX_CONCURRENT_ACCOUNTS = 1
+
+        log("=" * 55)
+
+        log(
+            f"Starting batch {round_idx + 1}/{SUBSEQUENT_BATCHES} || Threads: {MAX_CONCURRENT_ACCOUNTS}"
+        )
+
+        _reset_account_status()
+        # active_states = [s for s in account_states if not s.failed]
+        active_states = [s for s in account_states]
+        log(f"Active accounts for this batch: {len(active_states)}\n\n{'=' * 55}\n")
+        update_server_status(
+            f"Running - b{round_idx + 1} : {len(active_states)} acc : {len(accounts.accounts) - len(active_states)} failed"
+        )
+        if not active_states:
+            break
+
+        futures = {}
+        executor = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_ACCOUNTS)
+        try:
+            log(f"Submitting {len(active_states)} accounts for processing...")
+
+            for idx, state in enumerate(active_states):
+                if _shutdown.is_set():
+                    break
+                if not recipients.has_more():
+                    recipients = RecipientManager(10000000)
                 futures[
                     executor.submit(
                         process_account_batch_looper,
