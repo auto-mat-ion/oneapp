@@ -53,7 +53,6 @@ def load_bot_settings():
 def load_app_settings():
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     settings_path = os.path.join(BASE_DIR, "settings.json")
-
     try:
         with open(settings_path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -187,20 +186,17 @@ def _reset_runtime_state():
     global SHUTDOWN_REQUESTED, PAUSE_REQUESTED
     global VPN_CONNECTION_STATUS, VPN_CONNECTION_WATCHDOG
     global SHUTDOWN_WATCHER_STARTED, SHUTDOWN_WATCHER_THREAD
-
     SHUTDOWN_REQUESTED = False
     PAUSE_REQUESTED = False
     VPN_CONNECTION_STATUS = "none"
     VPN_CONNECTION_WATCHDOG_STOP.set()
     SHUTDOWN_WATCHER_STOP.set()
-
     old_watcher = SHUTDOWN_WATCHER_THREAD
     if old_watcher is not None and old_watcher.is_alive():
         old_watcher.join(timeout=2)
     old_watchdog = VPN_CONNECTION_WATCHDOG
     if old_watchdog is not None and old_watchdog.is_alive():
         old_watchdog.join(timeout=2)
-
     for driver in list(ACTIVE_DRIVERS):
         try:
             driver.quit()
