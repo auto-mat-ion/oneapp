@@ -35,11 +35,11 @@ if not exist ".venv" (
 
 REM 3. Update dependencies
 echo Updating dependencies...
-.venv\Scripts\python.exe -m pip install -q --upgrade pip
-.venv\Scripts\python.exe -m pip install -U -r requirements.txt
+..\.venv\Scripts\python.exe -m pip install -q --upgrade pip
+..\.venv\Scripts\python.exe -m pip install -U -r requirements.txt
 
 REM 4. Launch
 echo Starting replybot...
-echo 1 | .venv\Scripts\python.exe replybot.py
+echo 1 | ..\.venv\Scripts\python.exe replybot.py
 
 REM  pause
