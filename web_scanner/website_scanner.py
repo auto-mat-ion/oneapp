@@ -40,7 +40,7 @@ DetectorFactory.seed = 0
 BASE = Path(__file__).resolve().parent
 RESULTS_DIR = BASE
 PAGE_LIMIT = 10
-THREADS = 20
+THREADS = 8
 BLOCKED_EMAILS = frozenset({"interested@domainmarket.com"})
 SUPPLIER_EXCLUDED_DOMAINS = frozenset(
     {"23andme.org", "1vs1.academy", "4man.academy", "shinerlawgroup.com"}
