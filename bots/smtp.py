@@ -4232,7 +4232,7 @@ def run_smtp_bot(app_choice: int = 1):
                 signal_time = scheduler_signal.get("signal_timestamp")
                 break
 
-            clear_webscanner()
+            # clear_webscanner()
             if not scraper_started:
                 scraper_started = run_website_scanner()
                 log(f"Website scanner started: {scraper_started}")
