@@ -35,24 +35,12 @@ from langdetect import DetectorFactory, LangDetectException, detect_langs
 import platform
 import signal
 
-import socket
-import threading
-
-
-# 1. Limit simultaneous DNS lookups so Windows Dnscache / router isn't flooded
-_dns_semaphore = threading.Semaphore(5)
-
-# 2. Thread-safe in-memory DNS cache to avoid redundant lookups on redirects/retries
-_dns_cache = {}
-_dns_lock = threading.Lock()
-_orig_getaddrinfo = socket.getaddrinfo
-
 
 DetectorFactory.seed = 0
 BASE = Path(__file__).resolve().parent
 RESULTS_DIR = BASE
 PAGE_LIMIT = 10
-THREADS = 2
+THREADS = 10
 BLOCKED_EMAILS = frozenset({"interested@domainmarket.com"})
 SUPPLIER_EXCLUDED_DOMAINS = frozenset(
     {"23andme.org", "1vs1.academy", "4man.academy", "shinerlawgroup.com"}
@@ -343,7 +331,7 @@ def schema_nodes(value):
             yield from schema_nodes(child)
 
 
-def fetch_old(url):
+def fetch(url):
     request = Request(
         url,
         headers={
@@ -362,64 +350,6 @@ def fetch_old(url):
             "html.parser",
             from_encoding=response.headers.get_content_charset(),
         )
-
-
-def _cached_getaddrinfo(host, port, *args, **kwargs):
-    key = (host, port)
-    with _dns_lock:
-        if key in _dns_cache:
-            return _dns_cache[key]
-
-    # Throttle concurrent external DNS queries
-    with _dns_semaphore:
-        # Double-check cache after acquiring semaphore
-        with _dns_lock:
-            if key in _dns_cache:
-                return _dns_cache[key]
-
-        result = _orig_getaddrinfo(host, port, *args, **kwargs)
-        with _dns_lock:
-            _dns_cache[key] = result
-        return result
-
-
-socket.getaddrinfo = _cached_getaddrinfo
-
-
-def fetch(url, max_retries=3):
-    request = Request(
-        url,
-        headers={
-            "User-Agent": "WebsiteBusinessScanner/1.0",
-            "Accept": "text/html,application/xhtml+xml",
-        },
-    )
-
-    for attempt in range(max_retries):
-        try:
-            with urlopen(request, timeout=12) as response:
-                if response.headers.get_content_type() not in {
-                    "text/html",
-                    "application/xhtml+xml",
-                }:
-                    raise ValueError("Response is not HTML")
-
-                return response.geturl(), BeautifulSoup(
-                    response.read(2_000_000),
-                    "html.parser",
-                    from_encoding=response.headers.get_content_charset(),
-                )
-
-        except URLError as e:
-            err_str = str(e)
-            # 11002 = Temporary DNS timeout -> retry with jittered backoff
-            if "11002" in err_str and attempt < max_retries - 1:
-                time.sleep((1.5**attempt) + random.uniform(0.3, 1.2))
-                continue
-            # 11001 = Domain does not exist -> fail immediately (do not waste retries)
-            if "11001" in err_str:
-                raise ValueError(f"Domain does not exist (DNS 11001): {url}") from e
-            raise
 
 
 def blocked_reason(site):
