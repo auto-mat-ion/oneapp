@@ -8123,6 +8123,7 @@ def main():
                             "run hotmailbot new app",
                             "run resetupbot",
                             "run resetupbot2",
+                            "run webde",
                         ],
                         key="fhm_preset_action_sel",
                         label_visibility="collapsed",
@@ -8140,6 +8141,7 @@ def main():
                         "update",
                         "run resetupbot",
                         "run resetupbot2",
+                        "run webde",
                     }:
                         preset_country = st.selectbox(
                             "Preset Country",
@@ -8211,6 +8213,7 @@ def main():
                                 "update",
                                 "run resetupbot",
                                 "run resetupbot2",
+                                "run webde",
                             }
                         ):
                             st.write(
@@ -8261,6 +8264,7 @@ def main():
                                     "update",
                                     "run resetupbot",
                                     "run resetupbot2",
+                                    "run webde",
                                 }
                                 and st.session_state.fhm_preset_country != "—"
                             ):
@@ -8295,6 +8299,8 @@ def main():
                                     formatted_action = "run_resetupbot"
                                 elif action_value == "run resetupbot2":
                                     formatted_action = "run_resetupbot2"
+                                elif action_value == "run webde":
+                                    formatted_action = "run_webde"
                                 else:
                                     continue
 

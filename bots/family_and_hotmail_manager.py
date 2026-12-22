@@ -290,6 +290,7 @@ def runner():
     from bots.hotmailbot import run_hotmailbot, run_hotmailbot_app2
     from bots.alibaba import run_process_first_pending_url
     from bots.hotmailbot2 import run_hotmailbot2, run_resetup, run_resetup_app2
+    from bots.web import run_webde
 
     print(
         "\n\n============================================================================\nWaiting for a signal..."
@@ -419,6 +420,24 @@ def runner():
             keep_alive(current_action=current_action)
             print(
                 f"Resetupbot finished\n ============================================================================="
+            )
+            print(
+                "\n\n============================================================================\nWaiting for a signal..."
+            )
+
+        if status and action == "run_webde":
+            print(
+                f"Signal received: {action}\n ============================================================================="
+            )
+            result = run_webde()
+            current_action = (
+                "No more links, waiting for signal"
+                if result == "NO_LINKS"
+                else "waiting for signal"
+            )
+            keep_alive(current_action=current_action)
+            print(
+                f"Webde finished\n ============================================================================="
             )
             print(
                 "\n\n============================================================================\nWaiting for a signal..."
