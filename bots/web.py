@@ -44,7 +44,7 @@ from urllib.parse import urlsplit, parse_qs
 
 import asyncio
 
-__file__ = "c:\\Users\\USER\\Desktop\\serious\\freelance\\oneapp\\bots\\web.py"
+# __file__ = "c:\\Users\\USER\\Desktop\\serious\\freelance\\oneapp\\bots\\web.py"
 
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
