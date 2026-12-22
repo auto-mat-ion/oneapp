@@ -8192,13 +8192,30 @@ def resetup_smtp_app2(new_profile_data):
             return False, "Error entering code"
         _check_shutdown_requested()
         time.sleep(1)
+
+        if is_your_account_has_been_locked_page_sb(driver):
+            print(f"{email_address}: Account has been locked page found")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Account has been locked page found"
+            # )
+            return False, "ACCOUNT_LOCKED"
+        time.sleep(1)
+        if cancel_setup_passkey_sb(driver):
+            print(f"{email_address}: Cancelled passkey setup page")
+        else:
+            print(f"{email_address}: No passkey setup page found")
+        _check_shutdown_requested()
+        time.sleep(1)
         print(f"{email_address}: Checking if stay signed in page is present")
         if click_stay_signed_in_button_sb(driver):
             print(f"{email_address}: Clicked stay signed in button")
         else:
             print(f"{email_address}: No stay signed in button/btn found")
+        _check_shutdown_requested()
+        time.sleep(1)
+        clear_inbox_sb(email_token)
 
-        status, error = smtp_process_resetup_app2(driver, new_profile_data)
+        error = smtp_process_resetup_app2(driver, new_profile_data)
         if status:
             print(f"{email_address}: Finalising")
             # new_profile_logger(
