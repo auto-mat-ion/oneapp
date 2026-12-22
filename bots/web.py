@@ -441,6 +441,7 @@ def click__after_login_page2_accept_consent_bttn(driver):
         ]
         button_element = driver._CDPMethods__add_sync_methods(button)
         button_element.gui_click()
+        driver.maximize()
         return True
     except Exception as E:
         return False
@@ -1601,10 +1602,10 @@ def execute_db_action(action, retries=7, delay=10):
     attempt = 1
     while attempt <= retries:
         try:
-            _check_shutdown_requested()
+            # _check_shutdown_requested()
             return action()
         except Exception as exc:
-            _check_shutdown_requested()
+            # _check_shutdown_requested()
             if attempt == retries:
                 raise
             print(
@@ -1973,11 +1974,6 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
         print(f"Generated new password: {new_password}")
         stage = "Initializing driver"
         country = PREFERRED_SMS_COUNTRY
-        # connect_new_random()
-        # status,driver,proxy = initialize_new_profile_driver_sbb()
-        # driver.open("https://web.de/")
-        # if not status:
-        #     return {"status": False, "error": "Failed to initialize driver", "stage": stage}
         update_accounts_data(
             email,
             password=new_password,
@@ -2096,7 +2092,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
             IFRAME_ELEMENT2 = 'iframe[id="__upp-content__"]'
             IFRAME_ELEMENT3 = 'lux-panel[class="wrapper hydrated"]'
             driver.wait_for_element_visible(IFRAME_ELEMENT, timeout=20)
-            time.sleep(random.uniform(3.5, 6.7))
+            time.sleep(random.uniform(1.5, 3.7))
         except:
             pass
         while retries < 2:
@@ -2116,7 +2112,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
         try:
             IFRAME_ELEMENT = 'iframe[id="thirdPartyFrame_upp_dialog"]'
             driver.wait_for_element_visible(IFRAME_ELEMENT, timeout=10)
-            time.sleep(random.uniform(3.5, 6.7))
+            time.sleep(random.uniform(1.5, 2.7))
         except:
             pass
         while retries < 2:
@@ -2158,7 +2154,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                     "stage": stage,
                     "profile_data": profile_data,
                 }
-        time.sleep(random.uniform(3.1, 5.2))
+        time.sleep(random.uniform(1.1, 3.2))
         print(f"{email} : Clicked manage button")
         stage = "Clicking login and security menu"
         status = click_login_and_security_menu(driver)
@@ -2171,7 +2167,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "profile_data": profile_data,
             }
         print(f"{email} : Clicked login and security menu")
-        time.sleep(random.uniform(3.1, 5.2))
+        time.sleep(random.uniform(1.1, 3.2))
         stage = "Clicking change password button"
         status = click_change_pass_btn(driver)
         if not status:
@@ -2184,7 +2180,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
             }
         print(f"{email} : Clicked change password button")
         stage = "Entering current password"
-        time.sleep(random.uniform(3.1, 5.2))
+        time.sleep(random.uniform(1.1, 3.2))
         status = enter_current_password_input_visible(driver, password)
         if not status:
             print(f"{email} : Failed to enter current password")
@@ -2195,7 +2191,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "profile_data": profile_data,
             }
         print(f"{email} : Entered current password")
-        time.sleep(random.uniform(3.1, 5.2))
+        time.sleep(random.uniform(1.1, 3.2))
         stage = "Entering new password"
         status = enter_new_password_input_visible(driver, new_password)
         if not status:
@@ -2207,7 +2203,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "profile_data": profile_data,
             }
         print(f"{email} : Entered new password")
-        time.sleep(random.uniform(3.1, 5.2))
+        time.sleep(random.uniform(1.1, 3.2))
         stage = "Entering confirm new password"
         status = enter_confirm_new_password_input_visible(driver, new_password)
         if not status:
@@ -2219,6 +2215,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "profile_data": profile_data,
             }
         print(f"{email} : Entered confirm new password")
+        time.sleep(random.uniform(1.1, 3.2))
         stage = "Clicking change password button"
         status = click_change_password_button(driver)
         if not status:
@@ -2264,7 +2261,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "stage": stage,
                 "profile_data": profile_data,
             }
-        time.sleep(random.uniform(10, 12))
+        time.sleep(random.uniform(3.5, 6.5))
         stage = "Entering app name"
         fake_de = Faker("de_DE")
         app_name__ = re.sub(r"[^a-zA-Z0-9]", "_", fake_de.catch_phrase()).lower()[:20]
@@ -2278,6 +2275,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 "profile_data": profile_data,
             }
         print(f"{email} : Entered app name")
+        time.sleep(random.uniform(1.5, 6.5))
         status = click_add_password_bttn(driver)
         if not status:
             print(f"{email} : Failed to click add password button")
@@ -2343,8 +2341,10 @@ def run_webde():
     SHUTDOWN_REQUESTED = False
     PAUSE_REQUESTED = False
     _start_shutdown_watcher()
+    n = 1
     while True:
         try:
+            keep_alive(current_action="running webde : {n}")
             status, profile_data = get_new_profile_data()
             connect_new_random()
             status, driver, proxy = initialize_new_profile_driver_sbb()
@@ -2355,9 +2355,11 @@ def run_webde():
             password = res.get("profile_data").get("pass")
             processed_email({"email": email, "pass": password})
             new_profile_logger(email, status, error)
-            print("===" * 50)
+            print("===" * 20)
+            print("\n")
             time.sleep(2)
             _check_shutdown_requested()
+            n += 1
         except Exception as E:
             try:
                 _check_shutdown_requested()
