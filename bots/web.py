@@ -2344,7 +2344,7 @@ def run_webde():
     n = 1
     while True:
         try:
-            keep_alive(current_action="running webde : {n}")
+            keep_alive(current_action=f"running webde : {n}")
             status, profile_data = get_new_profile_data()
             connect_new_random()
             status, driver, proxy = initialize_new_profile_driver_sbb()
