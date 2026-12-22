@@ -472,7 +472,7 @@ def click_registration_btn(driver):
     try:
         NEXT_BUTTON_ELEMENT = 'a[data-testid="register_button"]'
         reg_btn = driver.wait_for_element_visible(NEXT_BUTTON_ELEMENT, timeout=10 * 2)
-        reg_btn.highlight_overlay()
+        # reg_btn.highlight_overlay()
         time.sleep(2)
         driver.click(NEXT_BUTTON_ELEMENT)
         return True
@@ -488,8 +488,8 @@ def click_login_btn(driver):
     try:
         NEXT_BUTTON_ELEMENT = 'button[data-size="m"]'
         reg_btn = driver.wait_for_element_visible(NEXT_BUTTON_ELEMENT, timeout=10 * 2)
-        reg_btn.highlight_overlay()
-        time.sleep(random.uniform(5, 10))
+        # reg_btn.highlight_overlay()
+        time.sleep(random.uniform(3, 5))
         driver.click(NEXT_BUTTON_ELEMENT)
         return True
     except Exception as E:
@@ -524,7 +524,7 @@ def click_first_option_element(driver, wait_time=30):
         reg_btn = driver.wait_for_element_visible(
             NEXT_BUTTON_ELEMENT, timeout=wait_time
         )
-        reg_btn.highlight_overlay()
+        # reg_btn.highlight_overlay()
         time.sleep(2)
         driver.click(NEXT_BUTTON_ELEMENT)
         return True
@@ -1232,21 +1232,27 @@ def click_verwalten_btn_fallback(driver):
 
 
 @nested_watchout_
-def click_login_and_security_menu(driver):
+def click_login_and_security_menu(driver: sb_cdp.Chrome):
     """
     Clicks the get started button on gmail login
     """
-    try:
-        IFRAME_ELEMENT = 'iframe[name="ciss"]'
-        NEXT_BUTTON_ELEMENT = 'li[data-icon="security"] > div > a'
-        btn = driver.get_nested_element(IFRAME_ELEMENT, NEXT_BUTTON_ELEMENT)
-        btn.highlight_overlay()
-        time.sleep(1)
-        btn.click()
-        return True
-    except Exception as E:
-        print(f"Exception: {E}")
-        return False
+    retries = 0
+    while retries < 3:
+        try:
+            IFRAME_ELEMENT = 'iframe[name="ciss"]'
+            NEXT_BUTTON_ELEMENT = 'li[data-icon="security"] > div > a'
+            btn = driver.get_nested_element(IFRAME_ELEMENT, NEXT_BUTTON_ELEMENT)
+            # btn.highlight_overlay()
+            time.sleep(1)
+            btn.click()
+            return True
+        except Exception as E:
+            # print(f"Exception: {E}")
+            pass
+        time.sleep(2)
+        retries += 1
+
+    return False
 
 
 def click_app_pass_verwalten_btn(driver: sb_cdp.Chrome):
@@ -1260,7 +1266,7 @@ def click_app_pass_verwalten_btn(driver: sb_cdp.Chrome):
         a_elements = iframe_element.query_selector_all(NEXT_BUTTON_ELEMENT)
         btn = [i for i in a_elements if i.text == "App-Passwörter verwalten"][0]
         btn.scroll_into_view()
-        btn.highlight_overlay()
+        # btn.highlight_overlay()
         time.sleep(1)
         btn.click()
         return True
@@ -2154,7 +2160,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                     "stage": stage,
                     "profile_data": profile_data,
                 }
-        time.sleep(random.uniform(1.1, 3.2))
+        time.sleep(random.uniform(3.1, 5.2))
         print(f"{email} : Clicked manage button")
         stage = "Clicking login and security menu"
         status = click_login_and_security_menu(driver)
