@@ -126,7 +126,8 @@ def connect_new_random():
                     )
                 )
             ].id.to_list()
-            random_location = str(random.choice(rand_locations))
+            # random_location = str(random.choice(rand_locations))
+            random_location = str(rand_locations[0])
             print(f"Connecting to : {vpn_country}")
         except Exception as E:
             print(f"Failed to get server: {E}")

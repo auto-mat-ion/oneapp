@@ -3519,7 +3519,7 @@ def _main_batches(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
     if stop_loading_if_manual_shutdown():
         return
-    SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    # SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     if stop_loading_if_manual_shutdown():
@@ -4249,7 +4249,3 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
-
-
-if SERVER_IP == "164.132.197.87":
-    main_batches_web()
