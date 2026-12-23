@@ -1991,7 +1991,7 @@ def process_account_batch_looper_webde(
             log(f"  ✓ {_short(EMAIL_USER)}: LOGIN OK")
 
     except Exception as err:
-        log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL")
+        log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL : {err}")
         state.failed = True
         state.error = f"B_{state.batch_round + 1}: LOGIN_ERROR_{err}"
         _log_account_status(False)
