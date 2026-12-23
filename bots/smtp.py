@@ -254,7 +254,7 @@ MAX_CONCURRENT_ACCOUNTS = 2
 TESTY_SE = []
 
 SMTP_MAILER = {
-    "51.178.81.140": [
+    "164.132.197.75": [
         "wrochna1988@gmail.com",
         "mitestingacc.01@gmail.com",
     ],  # debian1
@@ -1376,16 +1376,7 @@ class RecipientManager:
         self._sent_count = 0
         self._total_loaded = 0
         self.account_count = max(0, account_count)
-        # if SERVER_IP in OLD_SENDERS_SERVERS:
-        #     self.recipients_needed = round(self.account_count * 320)
-        # else:
-        #     self.recipients_needed = round(
-        #         self.account_count
-        #         * (SUBSEQUENT_BATCHES + 1)
-        #         * sum([SUBSEQUENT_BATCH_BCC, SUBSEQUENT_BATCH_BCC_LOWER])
-        #         / len([SUBSEQUENT_BATCH_BCC, SUBSEQUENT_BATCH_BCC_LOWER])
-        #         * EMAIL_ROUNDS
-        #     )
+
         self.recipients_needed = round(
             self.account_count
             * (SUBSEQUENT_BATCHES + 1)
@@ -1411,30 +1402,7 @@ class RecipientManager:
                     batch_number = 0
 
                 cursor = conn.cursor()
-                # if SERVER_IP in NEW_RECIPIENT_LIST:
-                #     log("loading from sender_recipients_2 recipients")
-                #     query = (
-                #         "SELECT recipient_email FROM sender_recipients_2 "
-                #         "WHERE server_ip = %s AND COALESCE(country, '') = %s "
-                #         "ORDER BY recipient_email "
-                #         "LIMIT 1000000 offset 0"
-                #     )
-                # elif batch_number == 500:
-                #     log("loading from list2 recipients")
-                #     query = (
-                #         "SELECT recipient_email FROM sender_recipients_2 "
-                #         "WHERE server_ip = %s AND COALESCE(country, '') = %s "
-                #         "ORDER BY recipient_email "
-                #         "LIMIT 1000000 offset 0"
-                #     )
-                # else:
-                #     log("loading from sender_recipient recipients")
-                #     query = (
-                #         "SELECT recipient_email FROM sender_recipients "
-                #         "WHERE server_ip = %s AND COALESCE(country, '') = %s "
-                #         "ORDER BY recipient_email "
-                #         "LIMIT 1000000 offset 0"
-                #     )
+
                 log("loading from sender_recipient recipients")
                 query = (
                     "SELECT recipient_email FROM sender_recipients "
@@ -1518,7 +1486,8 @@ class RecipientManager:
                 except Exception:
                     pass
 
-        _run_with_retry("load recipients from database", _load_once, default=None)
+        with _recipient_lock:
+            _run_with_retry("load recipients from database", _load_once, default=None)
 
     def get_batch(self, size: int) -> List[str]:
         global SAMPLE_RECIPIENT, SAMPLE_RECIPIENT_EMAIL
@@ -1688,10 +1657,6 @@ class AccountManagerwebde:
 
             try:
                 cursor = conn.cursor()
-                # query = (
-                #     f"SELECT email, pass, recovery FROM {_get_sender_accounts_table()} "
-                #     "WHERE server_ip = %s AND COALESCE(country, '') = %s "
-                # )
 
                 query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s "
 
@@ -2013,29 +1978,32 @@ def process_account_batch_looper_webde(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
-    state = account_states[32]
+    # state = account_states[253]
     EMAIL_USER = state.account["email"]
     EMAIL_PASS = state.account["recovery"]
     IMAP_SERVER = "smtp.web.de"
 
-    IMAP_SERVER = "smtp.web.de"
     try:
         server = smtplib.SMTP(IMAP_SERVER, 587)
         server.starttls()
-        server.login(EMAIL_USER, EMAIL_PASS)
+        pp = server.login(EMAIL_USER, EMAIL_PASS)
+        if str(pp[1], "utf-8") == "Authentication succeeded":
+            log(f"  ✓ {_short(EMAIL_USER)}: LOGIN OK")
+
     except Exception as err:
+        log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL")
         state.failed = True
-        state.error = f"FAIL:LOGIN_ERROR_{err}"
+        state.error = f"B_{state.batch_round + 1}: LOGIN_ERROR_{err}"
         _log_account_status(False)
         return {
             "failed": True,
             "error": state.error,
             "sent": 0,
             "batch_success": 0,
-            "batch_fail": len(batch),
+            "batch_fail": 0,
             "label": "LOGIN_ERROR",
         }
-        return
+
     for mess_num in range(EMAIL_ROUNDS):
         h, link, subj, body = content.get()
         result = process_account_batch_webde(
@@ -2296,6 +2264,7 @@ def process_account_batch_webde(
         elif state.failed:
             log("Account has failed")
         elif not recipients.has_more():
+            recipients._load()
             print("No more recipients")
         else:
             print("Account unable to process")
@@ -2332,7 +2301,7 @@ def process_account_batch_webde(
         else:
             batch = recipients.get_batch(batch_size)
         if not batch:
-            state.completed = True
+            # state.completed = True
             return {"skipped": True}
 
         html = build_html_webde(body, h, link)
@@ -2371,16 +2340,16 @@ def process_account_batch_webde(
             if _shutdown.wait(delay):
                 return {"skipped": True}
 
-        if state.batch_round > SUBSEQUENT_BATCHES + 1:
-            state.completed = True
-            # _log_account_status(True)
-            return {
-                "completed": True,
-                "sent": len(batch),
-                "batch_success": len(batch),
-                "batch_fail": 0,
-                "label": label,
-            }
+        # if state.batch_round > SUBSEQUENT_BATCHES + 1:
+        #     state.completed = True
+        #     # _log_account_status(True)
+        #     return {
+        #         "completed": True,
+        #         "sent": len(batch),
+        #         "batch_success": len(batch),
+        #         "batch_fail": 0,
+        #         "label": label,
+        #     }
 
         return {
             "sent": len(batch),
@@ -3812,9 +3781,7 @@ def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY, server):
         msg["Subject"] = SUBJECT
         msg["From"] = EMAIL_USER
         msg["To"] = RECIPIENT
-
         server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
-        print(f"Email sent from {EMAIL_USER} to {RECIPIENT}")
         return True, None
     except Exception as e:
         return False, f"Error sending email from {EMAIL_USER} to {RECIPIENT}: {e}"
@@ -3846,9 +3813,9 @@ def _main_batches_web(
     BATCH_NUMBER = str(batch_number)
     print(f"Selected batch: {BATCH_NUMBER}")
     if SERVER_IP in OLD_SENDERS_SERVERS:
-        SUBSEQUENT_BATCHES = 24
+        SUBSEQUENT_BATCHES = 100
     else:
-        SUBSEQUENT_BATCHES = 24
+        SUBSEQUENT_BATCHES = 100
 
     EMAIL_ROUNDS = 10
 
@@ -3892,8 +3859,8 @@ def _main_batches_web(
 
     log("Loading senders. Please wait...")
 
-    # part = 1
     accounts = AccountManagerwebde(part)
+
     run_state["accounts"] = accounts
     if stop_loading_if_manual_shutdown():
         return
@@ -3965,14 +3932,14 @@ def _main_batches_web(
     account_states = [
         AccountState(account, idx, total_acc)
         for idx, account in enumerate(accounts.accounts)
-    ]
+    ][230:235]
     run_state["account_states"] = account_states
 
     batch_slot_seconds = 3600
     round_idx = 0
     batch_start_time = time.monotonic()
 
-    while round_idx < SUBSEQUENT_BATCHES:
+    while True:
         batch_start_time = time.monotonic()
         # update_server_status(f"Running - b{round_idx + 1} : ")
         if _shutdown.is_set() and _shutdown_reason:
@@ -3980,10 +3947,10 @@ def _main_batches_web(
             break
 
         if not recipients.has_more():
+            recipients._load()
             log("All recipients consumed.")
             break
 
-        # MAX_CONCURRENT_ACCOUNTS = 1
         MAX_CONCURRENT_ACCOUNTS = 1
 
         log("=" * 55)
@@ -3993,8 +3960,8 @@ def _main_batches_web(
         )
 
         _reset_account_status()
-        # active_states = [s for s in account_states if not s.failed]
-        active_states = [s for s in account_states]
+        active_states = [s for s in account_states if not s.failed]
+        # active_states = [s for s in account_states]
         log(f"Active accounts for this batch: {len(active_states)}\n\n{'=' * 55}\n")
         update_server_status(
             f"Running - b{round_idx + 1} : {len(active_states)} acc : {len(accounts.accounts) - len(active_states)} failed"
@@ -4011,10 +3978,10 @@ def _main_batches_web(
                 if _shutdown.is_set():
                     break
                 if not recipients.has_more():
-                    recipients = RecipientManager(10000000)
+                    recipients._load()
                 futures[
                     executor.submit(
-                        process_account_batch_looper,
+                        process_account_batch_looper_webde,
                         state,
                         recipients,
                         content,
@@ -4112,6 +4079,7 @@ def _main_batches_web(
             )
 
             if not recipients.has_more():
+                recipients._load()
                 log("No recipients left after batch round.")
                 break
 
@@ -4121,7 +4089,7 @@ def _main_batches_web(
             log(
                 f"Batch {round_idx + 1} used its slot for: {batch_elapsed:.1f}s = {batch_elapsed / 60:.1f} minutes"
             )
-            batch_wait_time = max(random.randint(5, 10), batch_deadline - batch_now)
+            batch_wait_time = max(random.randint(20, 30))
             if batch_wait_time > 0 and round_idx < SUBSEQUENT_BATCHES:
                 log(
                     f"Waiting {batch_wait_time:.1f}s = {batch_wait_time / 60:.1f} minutes before next batch..."
@@ -4142,6 +4110,8 @@ def _main_batches_web(
                 state.finalized = True
                 accounts.mark_failed(state.account, state.error or "FAILED")
                 stats.update(state.account, False, state.sent)
+
+        flush_db_operations()
 
     processed = stats.get_processed()
     unused = [a for a in accounts.accounts if a not in processed]
@@ -4265,3 +4235,6 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
+
+
+# _main_batches_web()
