@@ -4251,5 +4251,5 @@ def run_smtp_bot(app_choice: int = 1):
         time.sleep(5)
 
 
-if SERVER_IP == "164.132.197.55":
+if SERVER_IP == "164.132.197.87":
     main_batches_web()
