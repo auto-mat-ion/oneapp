@@ -1444,7 +1444,8 @@ def input_sites():
                 yield site
 
 
-def load_input_txt_from_db():
+def load_input_txt_from_db(input_path=None):
+    input_path = Path(input_path) if input_path else BASE / "input.txt"
     settings_path = BASE.parent / "bots" / "settings.json"
     server_ip_path = BASE.parent / "utils" / "server_ip"
     temporary = None
@@ -1485,10 +1486,9 @@ def load_input_txt_from_db():
         if not content.strip():
             raise ValueError(f"Scraper input for server {server_ip} is empty.")
 
-        input_path = BASE / "input.txt"
         with tempfile.NamedTemporaryFile(
             mode="wb",
-            dir=BASE,
+            dir=input_path.parent,
             prefix="input_from_db_",
             suffix=".tmp",
             delete=False,
@@ -1501,13 +1501,34 @@ def load_input_txt_from_db():
         return len(content)
     except Exception as error:
         raise RuntimeError(
-            f"Could not load input.txt from the database: {error}"
+            f"Could not load {input_path.name} from the database: {error}"
         ) from error
     finally:
         if cursor is not None:
             cursor.close()
         if connection is not None:
             connection.close()
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def copy_input_file(source, destination):
+    temporary = None
+    try:
+        with source.open("rb") as original:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=destination.parent,
+                prefix=f"{destination.name}_",
+                suffix=".tmp",
+                delete=False,
+            ) as output:
+                temporary = Path(output.name)
+                shutil.copyfileobj(original, output)
+                output.flush()
+                os.fsync(output.fileno())
+        os.replace(temporary, destination)
+    finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
@@ -1621,6 +1642,125 @@ def upload_supplier_results_to_db():
                     pass
         if retry_delay is not None:
             time.sleep(retry_delay)
+
+
+def count_file_lines(path):
+    with path.open("rb") as source:
+        return sum(1 for _ in source)
+
+
+def count_csv_data_rows(path):
+    if not path.exists() or not path.stat().st_size:
+        return 0
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        return sum(1 for _ in csv.DictReader(source))
+
+
+def upload_scan_stats_to_db():
+    total_input = count_file_lines(BASE / "unaltered_input.txt")
+    remaining_input = count_file_lines(BASE / "input.txt")
+    stats = {
+        "total_input_at_start": total_input,
+        "remaining_input_to_process": remaining_input,
+        "total_processed_so_far": total_input - remaining_input,
+        "suppliers_count": count_csv_data_rows(RESULTS_DIR / "suppliers_results.csv"),
+        "failed_count": count_csv_data_rows(RESULTS_DIR / "notworking.csv"),
+        "casino_count": count_csv_data_rows(RESULTS_DIR / "casino_results.csv"),
+        "events_count": count_csv_data_rows(RESULTS_DIR / "events_results.csv"),
+        "others_count": count_csv_data_rows(RESULTS_DIR / "others.csv"),
+    }
+
+    settings_path = BASE.parent / "bots" / "settings.json"
+    server_ip_path = BASE.parent / "utils" / "server_ip"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    config = settings.get("app", {})
+    if not isinstance(config, dict):
+        config = {}
+    server_ip = server_ip_path.read_text(encoding="utf-8").strip()
+    if not server_ip:
+        raise ValueError(f"Server IP is empty in {server_ip_path}.")
+
+    try:
+        import mysql.connector
+    except ImportError as error:
+        raise RuntimeError("mysql-connector-python is not installed.") from error
+
+    connection = None
+    cursor = None
+    try:
+        connection = mysql.connector.connect(
+            host=os.getenv("DB_HOST", config.get("DB_HOST", "localhost")),
+            user=os.getenv("DB_USER", config.get("DB_USER", "root")),
+            password=os.getenv("DB_PASSWORD", config.get("DB_PASSWORD", "")),
+            database=os.getenv("DB_NAME", config.get("DB_NAME", "oneapp")),
+            charset="utf8mb4",
+            use_unicode=True,
+            connection_timeout=15,
+        )
+        cursor = connection.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS oneapp.scraper_stats (
+                stat_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                server_ip VARCHAR(45) NULL,
+                date_time DATETIME DEFAULT (UTC_TIMESTAMP()),
+                total_input_at_start INT NULL,
+                remaining_input_to_process INT NULL,
+                total_processed_so_far INT NULL,
+                suppliers_count INT NULL,
+                failed_count INT NULL,
+                casino_count INT NULL,
+                events_count INT NULL,
+                others_count INT NULL
+            ) ENGINE=InnoDB
+            """
+        )
+        cursor.execute(
+            """
+            INSERT INTO oneapp.scraper_stats (
+                server_ip,
+                total_input_at_start,
+                remaining_input_to_process,
+                total_processed_so_far,
+                suppliers_count,
+                failed_count,
+                casino_count,
+                events_count,
+                others_count
+            ) VALUES (
+                %(server_ip)s,
+                %(total_input_at_start)s,
+                %(remaining_input_to_process)s,
+                %(total_processed_so_far)s,
+                %(suppliers_count)s,
+                %(failed_count)s,
+                %(casino_count)s,
+                %(events_count)s,
+                %(others_count)s
+            )
+            """,
+            dict(stats, server_ip=server_ip),
+        )
+        connection.commit()
+        print(f"Uploaded scan stats for server {server_ip}: {stats}", flush=True)
+    except mysql.connector.Error as error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except mysql.connector.Error:
+                pass
+        raise RuntimeError(f"Scan stats upload failed: {error}") from error
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except mysql.connector.Error:
+                pass
+        if connection is not None:
+            try:
+                connection.close()
+            except mysql.connector.Error:
+                pass
 
 
 def check_status():
@@ -2570,15 +2710,23 @@ def main():
         except OSError as error:
             raise SystemExit(f"Language repair failed: {error}") from None
         return
-    if not (BASE / "input.txt").exists():
+    input_path = BASE / "input.txt"
+    unaltered_input_path = BASE / "unaltered_input.txt"
+    if not unaltered_input_path.exists():
         try:
-            loaded_bytes = load_input_txt_from_db()
+            loaded_bytes = load_input_txt_from_db(unaltered_input_path)
         except RuntimeError as error:
             raise SystemExit(str(error)) from None
         print(
-            f"Loaded {loaded_bytes:,} bytes into input.txt from the database.",
+            f"Loaded {loaded_bytes:,} bytes into unaltered_input.txt from the database.",
             flush=True,
         )
+    if not input_path.exists():
+        try:
+            copy_input_file(unaltered_input_path, input_path)
+        except OSError as error:
+            raise SystemExit(f"Could not restore input.txt: {error}") from None
+        print("Restored input.txt from unaltered_input.txt.", flush=True)
     try:
         prepare_outputs()
     except PermissionError as error:
@@ -2626,6 +2774,10 @@ def main():
                     upload_supplier_results_to_db()
                 except (OSError, ValueError, RuntimeError) as error:
                     print(f"Supplier results upload failed: {error}", flush=True)
+                try:
+                    upload_scan_stats_to_db()
+                except (OSError, ValueError, RuntimeError, csv.Error) as error:
+                    print(f"Scan stats upload failed: {error}", flush=True)
                 time.sleep(30)  # Allow final output to flush before exit
 
 
