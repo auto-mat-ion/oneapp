@@ -1788,24 +1788,4 @@ def runner() -> None:
             time.sleep(POLL_INTERVAL_SECONDS)
 
 
-# runner()
-
-
-# database_manager = DatabaseManager()
-# token_manager = _get_token_manager()
-# ai_chatbot = AiChatbot()
-
-# token_manager.load_cache()
-
-# acc_man = AccountManager(
-#     "mykenna5209101990@outlook.com",
-#     token_manager,
-#     chat_history=[],
-#     last_microsoft_message_id=None,
-#     database_manager=database_manager,
-#     ai_chatbot=ai_chatbot,
-# )
-
-# handle_new_messages(acc_man)
-
-# acc_man.chat_history
+runner()
