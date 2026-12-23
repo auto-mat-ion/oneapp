@@ -6391,6 +6391,146 @@ def get_scraper_server_ips():
             pass
 
 
+def get_scraper_stats_df():
+    columns = [
+        "No.",
+        "Server Name",
+        "Server IP",
+        "Date/time",
+        "Total input at start",
+        "Remaining input to process",
+        "Total processed so far",
+        "Processed %",
+        "Suppliers",
+        "Suppliers %",
+        "Failed",
+        "Failed %",
+        "Casino",
+        "Events",
+        "Others",
+    ]
+    stat_columns = [
+        "total_input_at_start",
+        "remaining_input_to_process",
+        "total_processed_so_far",
+        "suppliers_count",
+        "failed_count",
+        "casino_count",
+        "events_count",
+        "others_count",
+    ]
+    conn = get_db_connection()
+    if conn is None:
+        return pd.DataFrame(columns=columns)
+
+    cursor = None
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            SELECT
+                COALESCE(NULLIF(TRIM(sd.server_type), ''), 'undefined') AS server_name,
+                stats.server_ip,
+                stats.date_time,
+                stats.total_input_at_start,
+                stats.remaining_input_to_process,
+                stats.total_processed_so_far,
+                stats.suppliers_count,
+                stats.failed_count,
+                stats.casino_count,
+                stats.events_count,
+                stats.others_count
+            FROM oneapp.scraper_stats AS stats
+            LEFT JOIN oneapp.servers_details AS sd
+                ON sd.server_ip = stats.server_ip
+            ORDER BY stats.server_ip
+            """
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return pd.DataFrame(columns=columns)
+
+        df = pd.DataFrame(rows)
+        df.insert(0, "row_number", range(1, len(df) + 1))
+        for column in stat_columns:
+            df[column] = (
+                pd.to_numeric(df[column], errors="coerce").fillna(0).astype("int64")
+            )
+        df["processed_percentage"] = [
+            processed / total * 100 if total else 0
+            for processed, total in zip(
+                df["total_processed_so_far"], df["total_input_at_start"]
+            )
+        ]
+        df["suppliers_percentage"] = [
+            suppliers / processed * 100 if processed else 0
+            for suppliers, processed in zip(
+                df["suppliers_count"], df["total_processed_so_far"]
+            )
+        ]
+        df["failed_percentage"] = [
+            failed / processed * 100 if processed else 0
+            for failed, processed in zip(
+                df["failed_count"], df["total_processed_so_far"]
+            )
+        ]
+
+        total_row = {column: None for column in df.columns}
+        total_row["server_name"] = "Total"
+        for column in stat_columns:
+            total_row[column] = int(df[column].sum())
+        total_row["processed_percentage"] = (
+            total_row["total_processed_so_far"] / total_row["total_input_at_start"] * 100
+            if total_row["total_input_at_start"]
+            else 0
+        )
+        total_row["suppliers_percentage"] = (
+            total_row["suppliers_count"] / total_row["total_processed_so_far"] * 100
+            if total_row["total_processed_so_far"]
+            else 0
+        )
+        total_row["failed_percentage"] = (
+            total_row["failed_count"] / total_row["total_processed_so_far"] * 100
+            if total_row["total_processed_so_far"]
+            else 0
+        )
+        df = pd.concat([df, pd.DataFrame([total_row])], ignore_index=True)
+        df["row_number"] = df["row_number"].astype("Int64")
+
+        return df.rename(
+            columns={
+                "row_number": "No.",
+                "server_name": "Server Name",
+                "server_ip": "Server IP",
+                "date_time": "Date/time",
+                "total_input_at_start": "Total input at start",
+                "remaining_input_to_process": "Remaining input to process",
+                "total_processed_so_far": "Total processed so far",
+                "processed_percentage": "Processed %",
+                "suppliers_count": "Suppliers",
+                "suppliers_percentage": "Suppliers %",
+                "failed_count": "Failed",
+                "failed_percentage": "Failed %",
+                "casino_count": "Casino",
+                "events_count": "Events",
+                "others_count": "Others",
+            }
+        )[columns]
+    except Exception as exc:
+        st.error(f"Unable to load scraper stats: {exc}")
+        return pd.DataFrame(columns=columns)
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
 def save_scraper_server_input(server_ip, file_chunk):
     conn = get_db_connection(show_error=False)
     if conn is None:
@@ -6769,6 +6909,23 @@ def scraper_management():
                 st.warning(
                     "Upload paused. Click Upload to DB to resume pending servers."
                 )
+
+    st.divider()
+    st.subheader("Scraper stats")
+    scraper_stats_df = get_scraper_stats_df()
+    if scraper_stats_df.empty:
+        st.info("No scraper statistics are available yet.")
+    else:
+        st.dataframe(
+            scraper_stats_df,
+            column_config={
+                "Processed %": st.column_config.NumberColumn(format="%.1f%%"),
+                "Failed %": st.column_config.NumberColumn(format="%.1f%%"),
+                "Suppliers %": st.column_config.NumberColumn(format="%.1f%%"),
+            },
+            hide_index=True,
+            alt="Scraper statistics by server with aggregate totals",
+        )
 
     st.divider()
     st.subheader("Suppliers")

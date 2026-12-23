@@ -990,6 +990,21 @@ CREATE TABLE
   ) ENGINE = InnoDB;
 
 CREATE TABLE
+  IF NOT EXISTS scraper_stats (
+    stat_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    server_ip VARCHAR(45) NULL,
+    date_time DATETIME DEFAULT (UTC_TIMESTAMP ()),
+    total_input_at_start INT NULL,
+    remaining_input_to_process INT NULL,
+    total_processed_so_far INT NULL,
+    suppliers_count INT NULL,
+    failed_count INT NULL,
+    casino_count INT NULL,
+    events_count INT NULL,
+    others_count INT NULL
+  ) ENGINE = InnoDB;
+
+CREATE TABLE
   IF NOT EXISTS familybot_proxy_available_proxy (
     proxy_ip INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     proxy_str VARCHAR(200) NULL
