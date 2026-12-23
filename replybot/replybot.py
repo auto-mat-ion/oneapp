@@ -23,6 +23,11 @@ import requests
 import msal
 import time
 from langdetect import detect
+import certifi
+import ssl
+
+
+_SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
 load_dotenv()
@@ -64,6 +69,24 @@ _LINK_PATTERN = re.compile(
 )
 
 
+def _request_json_old(
+    url: str,
+    method: str,
+    headers: dict[str, str],
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    request = Request(
+        url,
+        data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+        headers=headers,
+        method=method,
+    )
+
+    with urlopen(request, timeout=30) as response:
+        response_body = response.read()
+    return json.loads(response_body.decode("utf-8")) if response_body else {}
+
+
 def _request_json(
     url: str,
     method: str,
@@ -76,7 +99,8 @@ def _request_json(
         headers=headers,
         method=method,
     )
-    with urlopen(request, timeout=30) as response:
+
+    with urlopen(request, timeout=30, context=_SSL_CONTEXT) as response:
         response_body = response.read()
     return json.loads(response_body.decode("utf-8")) if response_body else {}
 
