@@ -1699,48 +1699,55 @@ def upload_scan_stats_to_db():
         )
         cursor = connection.cursor()
         cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS oneapp.scraper_stats (
-                stat_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                server_ip VARCHAR(45) NULL,
-                date_time DATETIME DEFAULT (UTC_TIMESTAMP()),
-                total_input_at_start INT NULL,
-                remaining_input_to_process INT NULL,
-                total_processed_so_far INT NULL,
-                suppliers_count INT NULL,
-                failed_count INT NULL,
-                casino_count INT NULL,
-                events_count INT NULL,
-                others_count INT NULL
-            ) ENGINE=InnoDB
-            """
+            "SELECT stat_id FROM oneapp.scraper_stats "
+            "WHERE server_ip = %s ORDER BY stat_id DESC LIMIT 1",
+            (server_ip,),
         )
-        cursor.execute(
-            """
-            INSERT INTO oneapp.scraper_stats (
-                server_ip,
-                total_input_at_start,
-                remaining_input_to_process,
-                total_processed_so_far,
-                suppliers_count,
-                failed_count,
-                casino_count,
-                events_count,
-                others_count
-            ) VALUES (
-                %(server_ip)s,
-                %(total_input_at_start)s,
-                %(remaining_input_to_process)s,
-                %(total_processed_so_far)s,
-                %(suppliers_count)s,
-                %(failed_count)s,
-                %(casino_count)s,
-                %(events_count)s,
-                %(others_count)s
+        existing = cursor.fetchone()
+        if existing:
+            cursor.execute(
+                """
+                UPDATE oneapp.scraper_stats
+                SET date_time = UTC_TIMESTAMP(),
+                    total_input_at_start = %(total_input_at_start)s,
+                    remaining_input_to_process = %(remaining_input_to_process)s,
+                    total_processed_so_far = %(total_processed_so_far)s,
+                    suppliers_count = %(suppliers_count)s,
+                    failed_count = %(failed_count)s,
+                    casino_count = %(casino_count)s,
+                    events_count = %(events_count)s,
+                    others_count = %(others_count)s
+                WHERE stat_id = %(stat_id)s
+                """,
+                dict(stats, stat_id=existing[0]),
             )
-            """,
-            dict(stats, server_ip=server_ip),
-        )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO oneapp.scraper_stats (
+                    server_ip,
+                    total_input_at_start,
+                    remaining_input_to_process,
+                    total_processed_so_far,
+                    suppliers_count,
+                    failed_count,
+                    casino_count,
+                    events_count,
+                    others_count
+                ) VALUES (
+                    %(server_ip)s,
+                    %(total_input_at_start)s,
+                    %(remaining_input_to_process)s,
+                    %(total_processed_so_far)s,
+                    %(suppliers_count)s,
+                    %(failed_count)s,
+                    %(casino_count)s,
+                    %(events_count)s,
+                    %(others_count)s
+                )
+                """,
+                dict(stats, server_ip=server_ip),
+            )
         connection.commit()
         print(f"Uploaded scan stats for server {server_ip}: {stats}", flush=True)
     except mysql.connector.Error as error:
