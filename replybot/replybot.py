@@ -889,11 +889,11 @@ class TokenManager:
         temporary_path.write_text(self.cache.serialize(), encoding="utf-8")
         temporary_path.replace(self.cache_path)
 
-    def acquire_token(self, email: str, *, force_refresh: bool = False) -> str | None:
+    def acquire_token(self, email: str, *, force_refresh: bool = True) -> str | None:
         normalized_email = email.strip().lower()
         if not normalized_email:
             return None
-
+        self._create_application()
         try:
             with self._lock:
                 # [account.get("username", "") for account in self.app.get_accounts()]
