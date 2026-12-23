@@ -244,7 +244,7 @@ CLIENT_ID = str(
 SPINNER_TIME = float(_EMAIL_SENDER_SETTINGS.get("SPINNER_TIME", 15))
 # VPN_COUNTRY = _EMAIL_SENDER_SETTINGS.get("VPN_COUNTRY", "poland").lower()
 BATCH_WAIT_TIME = 0
-MAX_RUNTIME_SECONDS = 50 * 60
+MAX_RUNTIME_SECONDS = 60 * 60
 NEXT_RUN_WAIT_TIME = 4 * 60 * 60
 STAGGER_ = 3
 SUBSEQUENT_BATCHES = 2
@@ -3420,6 +3420,20 @@ def main_batches(
         _cleanup_batch_memory(run_state)
 
 
+def main_batches_web(
+    batch_number: int = 1,
+    app_choice: int = 1,
+    signal_timestamp: Optional[datetime] = None,
+    part: int = 1,
+):
+    update_server_status("Signal received! Loading data...")
+    run_state = {}
+    try:
+        _main_batches_web(batch_number, app_choice, signal_timestamp, part, run_state)
+    finally:
+        _cleanup_batch_memory(run_state)
+
+
 def _main_batches(
     batch_number: int,
     app_choice: int,
@@ -3932,7 +3946,7 @@ def _main_batches_web(
     account_states = [
         AccountState(account, idx, total_acc)
         for idx, account in enumerate(accounts.accounts)
-    ][230:235]
+    ]
     run_state["account_states"] = account_states
 
     batch_slot_seconds = 3600
@@ -4237,4 +4251,5 @@ def run_smtp_bot(app_choice: int = 1):
         time.sleep(5)
 
 
-# _main_batches_web()
+if SERVER_IP == "164.132.197.55":
+    main_batches_web()
