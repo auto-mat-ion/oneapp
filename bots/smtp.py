@@ -20,6 +20,9 @@ from urllib3.util.retry import Retry
 from email_validator import validate_email, EmailNotValidError
 from urllib.parse import quote_plus
 
+import smtplib
+from email.mime.text import MIMEText
+
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -288,6 +291,7 @@ SAMPLE_RECIPIENT_EMAIL = (
     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
 )
 
+SAMPLE_RECIPIENT_ = ["smtp60@affworker.com"]
 NEW_TEST = [
     "164.132.106.191",
     "164.132.110.218",
@@ -1923,12 +1927,6 @@ def build_html(text: str, hyperlink: str, link: str) -> str:
 
 
 def build_html_webde(text: str, hyperlink: str, link: str) -> str:
-    # text = text.replace("\n", "<br>")
-    # return (
-    #     f'<html><body><div style="font-family:Arial,sans-serif;'
-    #     f'font-size:14px;color:#333;">{text}<br><br>'
-    #     f'<a href="{link}">{hyperlink}</a></div></body></html>'
-    # )
     return f"{text}\n\n{hyperlink}: {link}"
 
 
@@ -1974,7 +1972,6 @@ def process_account_batch_looper(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
-
     for mess_num in range(EMAIL_ROUNDS):
         h, link, subj, body = content.get()
         result = process_account_batch(
@@ -2016,7 +2013,29 @@ def process_account_batch_looper_webde(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
+    state = account_states[32]
+    EMAIL_USER = state.account["email"]
+    EMAIL_PASS = state.account["recovery"]
+    IMAP_SERVER = "smtp.web.de"
 
+    IMAP_SERVER = "smtp.web.de"
+    try:
+        server = smtplib.SMTP(IMAP_SERVER, 587)
+        server.starttls()
+        server.login(EMAIL_USER, EMAIL_PASS)
+    except Exception as err:
+        state.failed = True
+        state.error = f"FAIL:LOGIN_ERROR_{err}"
+        _log_account_status(False)
+        return {
+            "failed": True,
+            "error": state.error,
+            "sent": 0,
+            "batch_success": 0,
+            "batch_fail": len(batch),
+            "label": "LOGIN_ERROR",
+        }
+        return
     for mess_num in range(EMAIL_ROUNDS):
         h, link, subj, body = content.get()
         result = process_account_batch_webde(
@@ -2029,6 +2048,7 @@ def process_account_batch_looper_webde(
             link=link,
             subj=subj,
             body=body,
+            server=server,
         )
 
         if result.get("failed") or result.get("skipped"):
@@ -2267,8 +2287,9 @@ def process_account_batch_webde(
     link: str,
     subj: str,
     body: str,
+    server,
 ) -> Dict:
-    global SAMPLE_RECIPIENT_EMAIL
+    global SAMPLE_RECIPIENT_
     if _shutdown.is_set() or state.failed or not recipients.has_more():
         if _shutdown.is_set():
             log("Shutdown initiated!")
@@ -2307,7 +2328,7 @@ def process_account_batch_webde(
                 label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
         if mess_num == 0:
-            batch = ["galandechan@affworker.com"]
+            batch = SAMPLE_RECIPIENT_
         else:
             batch = recipients.get_batch(batch_size)
         if not batch:
@@ -2319,7 +2340,7 @@ def process_account_batch_webde(
         wait_for_pause_clear()
         # with _connect_lock:
         RECIPIENT, SUBJECT, BODY = batch[0], subj, html
-        ok, err = send_email_webde(EMAIL_USER, EMAIL_PASS, batch[0], subj, html)
+        ok, err = send_email_webde(EMAIL_USER, EMAIL_PASS, batch[0], subj, html, server)
 
         if not ok:
             # log(f"Error sending email for account {state.account['email']}: {err}")
@@ -3515,7 +3536,7 @@ def _main_batches(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
     if stop_loading_if_manual_shutdown():
         return
-    # SAMPLE_RECIPIENT_EMAIL += [test_mail]
+    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     if stop_loading_if_manual_shutdown():
@@ -3785,28 +3806,16 @@ def _main_batches(
     log("=" * 55)
 
 
-def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY):
+def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY, server):
     try:
-        import smtplib
-        from email.mime.text import MIMEText
-
         msg = MIMEText(BODY)
         msg["Subject"] = SUBJECT
         msg["From"] = EMAIL_USER
         msg["To"] = RECIPIENT
 
-        # server = smtplib.SMTP("smtp.web.de", 587)
-
-        # EMAIL_USER, EMAIL_PASS = "owenrossjnkm694@web.de,NB2EQDRIJA6GXXFVJJTR".split(",")
-
-        with smtplib.SMTP("smtp.web.de", 587) as server:
-            server.starttls()
-            server.login(EMAIL_USER, EMAIL_PASS)
-            server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
-            print(f"Email sent from {EMAIL_USER} to {RECIPIENT}")
-
+        server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
+        print(f"Email sent from {EMAIL_USER} to {RECIPIENT}")
         return True, None
-
     except Exception as e:
         return False, f"Error sending email from {EMAIL_USER} to {RECIPIENT}: {e}"
 
@@ -3841,7 +3850,7 @@ def _main_batches_web(
     else:
         SUBSEQUENT_BATCHES = 24
 
-    EMAIL_ROUNDS = 1
+    EMAIL_ROUNDS = 10
 
     time.sleep(5)
 
@@ -3883,6 +3892,7 @@ def _main_batches_web(
 
     log("Loading senders. Please wait...")
 
+    # part = 1
     accounts = AccountManagerwebde(part)
     run_state["accounts"] = accounts
     if stop_loading_if_manual_shutdown():
@@ -3896,7 +3906,6 @@ def _main_batches_web(
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
     if stop_loading_if_manual_shutdown():
         return
-    SAMPLE_RECIPIENT_EMAIL += [test_mail]
     content = ContentManager(content_part, link_part)
     run_state["content"] = content
     if stop_loading_if_manual_shutdown():
