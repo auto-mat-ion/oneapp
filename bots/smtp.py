@@ -4178,6 +4178,14 @@ def run_smtp_bot(app_choice: int = 1):
         log("Waiting for SMTP run signal...")
         batch_number = 1
         signal_time = None
+
+        if SERVER_IP == "135.126.217.9":
+            main_batches(
+                batch_number=1,
+                app_choice=1,
+                signal_timestamp=datetime.now(UTC),
+                part=1,
+            )
         while True:
             if scraper_stopping and (
                 not _website_scanner_process
@@ -4243,12 +4251,3 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
-
-
-# if SERVER_IP == "135.126.217.9":
-#     main_batches(
-#         batch_number=1,
-#         app_choice=1,
-#         signal_timestamp=datetime.now(UTC),
-#         part=1,
-#     )
