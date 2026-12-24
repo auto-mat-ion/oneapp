@@ -4249,3 +4249,7 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
+
+
+if SERVER_IP == "164.132.197.87":
+    main_batches_web()
