@@ -257,19 +257,19 @@ SMTP_MAILER = {
     "164.132.197.75": [
         "wrochna1988@gmail.com",
         "mitestingacc.01@gmail.com",
-    ],  # debian1
-    "57.129.184.182": [
+    ],  # ali8
+    "135.126.217.9": [
         "mitestingacc.02@gmail.com",
         "stacash.affiliate@gmail.com",
-    ],  # debian2
-    "57.129.184.184": [
+    ],  # inter42
+    "135.126.217.50": [
         "marcusfrancis0227@gmail.com",
         "mitestingacc.03@gmail.com",
-    ],  # debian6
-    "54.39.109.140": [
+    ],  # inter59
+    "153.75.227.68": [
         "mitestingacc.04@gmail.com",
         "andrewsetup17@gmail.com",
-    ],  # debian 19
+    ],  # inter50
     "162.35.51.100": [
         "mitestingacc.05@gmail.com",
         "durwoodstacks100@gmail.com",
