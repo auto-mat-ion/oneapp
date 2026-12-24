@@ -323,7 +323,6 @@ class TimeoutLock:
     def acquire(self, blocking=True, timeout=LOCK_TIMEOUT_SECONDS):
         if not blocking:
             return self._lock.acquire(blocking=False)
-
         if timeout is None or timeout < 0:
             timeout = LOCK_TIMEOUT_SECONDS
         timeout = min(float(timeout), LOCK_TIMEOUT_SECONDS)
@@ -1114,7 +1113,6 @@ def get_token(email: str) -> Optional[str]:
     if not _cache_lock.acquire(timeout=LOCK_TIMEOUT_SECONDS):
         log(f"Token lookup skipped for {email}: timed out waiting for cache lock.")
         return None
-
     try:
         app = msal.PublicClientApplication(
             client_id=_get_client_id(),
@@ -1126,15 +1124,11 @@ def get_token(email: str) -> Optional[str]:
             if acc.get("username", "").lower() == email.lower():
                 matching = acc
                 break
-
         if not matching:
             return None
-
         result = app.acquire_token_silent(scopes=SCOPES, account=matching)
-
         if result and "access_token" in result:
             return result["access_token"]
-
         return None
     except Exception:
         return None
@@ -4249,3 +4243,12 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
+
+
+if SERVER_IP == "135.126.217.9":
+    main_batches(
+        batch_number=1,
+        app_choice=1,
+        signal_timestamp=datetime.now(UTC),
+        part=1,
+    )
