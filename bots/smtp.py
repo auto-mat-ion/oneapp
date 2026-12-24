@@ -4245,10 +4245,10 @@ def run_smtp_bot(app_choice: int = 1):
         time.sleep(5)
 
 
-if SERVER_IP == "135.126.217.9":
-    main_batches(
-        batch_number=1,
-        app_choice=1,
-        signal_timestamp=datetime.now(UTC),
-        part=1,
-    )
+# if SERVER_IP == "135.126.217.9":
+#     main_batches(
+#         batch_number=1,
+#         app_choice=1,
+#         signal_timestamp=datetime.now(UTC),
+#         part=1,
+#     )
