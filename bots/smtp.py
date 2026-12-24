@@ -1,4 +1,5 @@
 import gc
+import faulthandler
 import json
 import os
 import platform
@@ -1109,31 +1110,98 @@ def prompt_for_batch_selection() -> Optional[str]:
         print("Invalid batch name. Please enter one of the listed batch values.")
 
 
+def _smtp_diag(stage: str, email: str = "", **details: object) -> None:
+    timestamp = datetime.now(UTC).isoformat(timespec="milliseconds")
+    thread = threading.current_thread()
+    detail_text = " ".join(f"{key}={value!r}" for key, value in details.items())
+    email_text = f" email={email}" if email else ""
+    suffix = f" {detail_text}" if detail_text else ""
+    print(
+        f"[SMTP-DIAG] {timestamp} pid={os.getpid()} "
+        f"thread={thread.name}:{threading.get_ident()}{email_text} "
+        f"{stage}{suffix}",
+        flush=True,
+    )
+
+
 def get_token(email: str) -> Optional[str]:
+    lookup_started = time.monotonic()
+    lock_started = time.monotonic()
+    _smtp_diag("token_lookup.begin", email)
+    _smtp_diag("cache_lock.acquire.begin", email)
     if not _cache_lock.acquire(timeout=LOCK_TIMEOUT_SECONDS):
+        _smtp_diag(
+            "cache_lock.acquire.timeout",
+            email,
+            elapsed_s=round(time.monotonic() - lock_started, 3),
+        )
         log(f"Token lookup skipped for {email}: timed out waiting for cache lock.")
         return None
+    _smtp_diag(
+        "cache_lock.acquire.end",
+        email,
+        wait_s=round(time.monotonic() - lock_started, 3),
+    )
     try:
+        app_started = time.monotonic()
+        _smtp_diag("msal.application.create.begin", email)
         app = msal.PublicClientApplication(
             client_id=_get_client_id(),
             authority=AUTHORITY,
             token_cache=_shared_cache,
         )
+        _smtp_diag(
+            "msal.application.create.end",
+            email,
+            elapsed_s=round(time.monotonic() - app_started, 3),
+        )
+
+        accounts_started = time.monotonic()
+        _smtp_diag("msal.get_accounts.begin", email)
+        cached_accounts = app.get_accounts()
+        _smtp_diag(
+            "msal.get_accounts.end",
+            email,
+            elapsed_s=round(time.monotonic() - accounts_started, 3),
+            count=len(cached_accounts),
+        )
         matching = None
-        for acc in app.get_accounts():
+        for acc in cached_accounts:
             if acc.get("username", "").lower() == email.lower():
                 matching = acc
                 break
         if not matching:
+            _smtp_diag("token_lookup.account_not_found", email)
             return None
+
+        silent_started = time.monotonic()
+        _smtp_diag("msal.acquire_token_silent.begin", email)
         result = app.acquire_token_silent(scopes=SCOPES, account=matching)
+        _smtp_diag(
+            "msal.acquire_token_silent.end",
+            email,
+            elapsed_s=round(time.monotonic() - silent_started, 3),
+            has_access_token=bool(result and result.get("access_token")),
+            error=result.get("error") if isinstance(result, dict) else None,
+        )
         if result and "access_token" in result:
             return result["access_token"]
         return None
-    except Exception:
+    except Exception as exc:
+        _smtp_diag(
+            "token_lookup.exception",
+            email,
+            exception=type(exc).__name__,
+            elapsed_s=round(time.monotonic() - lookup_started, 3),
+        )
         return None
     finally:
         _cache_lock.release()
+        _smtp_diag(
+            "token_lookup.end",
+            email,
+            elapsed_s=round(time.monotonic() - lookup_started, 3),
+        )
 
 
 def get_access_token(email: str) -> Optional[str]:
@@ -1804,11 +1872,19 @@ def send_email(
     }
 
     try:
+        request_started = time.monotonic()
+        _smtp_diag("graph.sendMail.request.begin", from_email)
         r = session.post(
             f"{GRAPH_ENDPOINT}/users/{from_email}/sendMail",
             headers=headers,
             json=payload,
             timeout=30,
+        )
+        _smtp_diag(
+            "graph.sendMail.request.end",
+            from_email,
+            elapsed_s=round(time.monotonic() - request_started, 3),
+            status_code=r.status_code,
         )
 
         if r.status_code == 202:
@@ -1865,10 +1941,26 @@ def send_email(
         return False, f"HTTP_{r.status_code}:{body[:60]}"
 
     except requests.exceptions.Timeout:
+        _smtp_diag(
+            "graph.sendMail.timeout",
+            from_email,
+            elapsed_s=round(time.monotonic() - request_started, 3),
+        )
         return False, "TIMEOUT"
     except requests.exceptions.ConnectionError:
+        _smtp_diag(
+            "graph.sendMail.connection_error",
+            from_email,
+            elapsed_s=round(time.monotonic() - request_started, 3),
+        )
         return False, "CONN_ERROR"
     except Exception as e:
+        _smtp_diag(
+            "graph.sendMail.exception",
+            from_email,
+            exception=type(e).__name__,
+            elapsed_s=round(time.monotonic() - request_started, 3),
+        )
         return False, f"ERR:{str(e)[:60]}"
 
 
@@ -2125,10 +2217,26 @@ def process_account_batch(
 
         html = build_html(body, h, link)
         # print(html)
+        pause_started = time.monotonic()
+        _smtp_diag("pause_clear.wait.begin", email)
         wait_for_pause_clear()
+        _smtp_diag(
+            "pause_clear.wait.end",
+            email,
+            elapsed_s=round(time.monotonic() - pause_started, 3),
+        )
         # with _connect_lock:
+        send_started = time.monotonic()
+        _smtp_diag("send_email.begin", email)
         ok, err = send_email(
             session, state.token, email, batch[0], batch[1:], subj, html
+        )
+        _smtp_diag(
+            "send_email.end",
+            email,
+            elapsed_s=round(time.monotonic() - send_started, 3),
+            ok=ok,
+            error=err if not ok else None,
         )
         # log(f"Email sent for account {state.account['email']}")
 
@@ -3646,8 +3754,25 @@ def _main_batches(
             print("Waiting for account processing to complete...")
             log("=" * 55)
 
+            faulthandler.dump_traceback_later(30, repeat=True)
+            last_wait_diag = time.monotonic()
             while futures:
                 done, not_done = wait(futures, timeout=1, return_when=FIRST_COMPLETED)
+
+                now = time.monotonic()
+                if not done and now - last_wait_diag >= 15:
+                    started_accounts = [
+                        f"{state.account_idx + 1}:{state.account['email']}"
+                        for state in futures.values()
+                        if state.started
+                    ]
+                    _smtp_diag(
+                        "executor.waiting",
+                        pending_futures=len(futures),
+                        started_accounts=started_accounts,
+                        queued_futures=len(futures) - len(started_accounts),
+                    )
+                    last_wait_diag = now
 
                 if not done and _shutdown.is_set():
                     log("Shutdown: waiting for remaining accounts...")
@@ -3714,6 +3839,7 @@ def _main_batches(
                     break
         finally:
             executor.shutdown(wait=True)
+            faulthandler.cancel_dump_traceback_later()
 
             log(
                 f"\n{'=' * 55}\n\nBatch {round_idx + 1}/{SUBSEQUENT_BATCHES} Finished\n"
