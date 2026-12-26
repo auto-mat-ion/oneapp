@@ -1978,7 +1978,7 @@ def process_account_batch_looper_webde(
     accounts: AccountManager,
 ) -> Dict:
     total_sent = 0
-    # state = account_states[253]
+    state = account_states[25]
     EMAIL_USER = state.account["email"]
     EMAIL_PASS = state.account["recovery"]
     IMAP_SERVER = "smtp.web.de"
@@ -2314,20 +2314,44 @@ def process_account_batch_webde(
 
         if not ok:
             # log(f"Error sending email for account {state.account['email']}: {err}")
-            recipients.return_batch(batch)
-            log(f"  ✗ {_short(email)} {label} : {err} ")
+            try:
+                error_code = err[0].get("code")
+                error_message = err[0].get("message")
+                if error_code in [550]:
+                    log(
+                        f"  ✗ {_short(email)} {label} : recipient_error : {error_message}"
+                    )
 
-            state.failed = True
-            state.error = f"{label.upper()}_FAIL:{err}"
-            _log_account_status(False)
-            return {
-                "failed": True,
-                "error": state.error,
-                "sent": 0,
-                "batch_success": 0,
-                "batch_fail": len(batch),
-                "label": label,
-            }
+                    return {
+                        "sent": len(batch),
+                        "batch_success": len(batch),
+                        "batch_fail": 0,
+                        "label": label,
+                    }
+                else:
+                    recipients.return_batch(batch)
+                    log(f"  ✗ {_short(email)} {label} : {err} ")
+                    return {
+                        "sent": len(batch),
+                        "batch_success": len(batch),
+                        "batch_fail": 0,
+                        "label": label,
+                    }
+
+            except:
+                log(f"  ✗ {_short(email)} {label} : UNABLE TO PROCESS ERROR: {err}")
+
+                # state.failed = True
+                state.error = f"{label.upper()}_FAIL:{err}"
+                _log_account_status(False)
+                return {
+                    "failed": True,
+                    "error": state.error,
+                    "sent": 0,
+                    "batch_success": 0,
+                    "batch_fail": len(batch),
+                    "label": label,
+                }
 
         state.sent += len(batch)
         recipients.mark_sent(len(batch))
@@ -3797,9 +3821,28 @@ def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY, server):
         msg["From"] = EMAIL_USER
         msg["To"] = RECIPIENT
         server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
-        return True, None
-    except Exception as e:
-        return False, f"Error sending email from {EMAIL_USER} to {RECIPIENT}: {e}"
+        # return True, None
+    except Exception as err:
+        try:
+            parsed = []
+            for addr, (code, raw_msg) in err.recipients.items():
+                text = (
+                    raw_msg.decode("utf-8", errors="replace")
+                    if isinstance(raw_msg, bytes)
+                    else str(raw_msg)
+                )
+                parsed.append(
+                    {
+                        "recipient": addr,
+                        "code": code,
+                        "message": text.strip(),
+                        "temporary": 400 <= code < 500,
+                    }
+                )
+
+            return False, parsed
+        except:
+            return False, err
 
 
 def _main_batches_web(
