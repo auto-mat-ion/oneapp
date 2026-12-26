@@ -322,7 +322,6 @@ SAMPLE_RECIPIENT_EMAIL = (
     SMTP_MAILER.get(SERVER_IP) if SMTP_MAILER.get(SERVER_IP) else []
 )
 
-SAMPLE_RECIPIENT_ = ["smtp60@affworker.com"]
 NEW_TEST = [
     "164.132.106.191",
     "164.132.110.218",
@@ -2362,10 +2361,11 @@ def process_account_batch_webde(
                 batch_size = 1
                 label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
-        if mess_num == 0:
-            batch = SAMPLE_RECIPIENT_
-        else:
-            batch = recipients.get_batch(batch_size)
+        # if mess_num == 0:
+        #     batch = SAMPLE_RECIPIENT_
+        # else:
+        #     batch = recipients.get_batch(batch_size)
+        batch = recipients.get_batch(batch_size)
         if not batch:
             # state.completed = True
             return {"skipped": True}
