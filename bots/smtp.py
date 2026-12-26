@@ -2018,6 +2018,7 @@ def process_account_batch_looper_webde(
             body=body,
             server=server,
         )
+        time.sleep(2)
 
         if result.get("failed") or result.get("skipped"):
             return result
@@ -4249,3 +4250,12 @@ def run_smtp_bot(app_choice: int = 1):
             log(f"ERRORR WHEN RUNNING BATCH: {eee}")
         log("SMTP batch finished. Returning to signal wait loop.")
         time.sleep(5)
+
+
+if SERVER_IP == "164.132.197.55":
+    main_batches_web(
+        batch_number=1,
+        app_choice=1,
+        signal_timestamp=datetime.now(UTC),
+        paRt=1,
+    )
