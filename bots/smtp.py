@@ -3821,7 +3821,7 @@ def send_email_webde(EMAIL_USER, EMAIL_PASS, RECIPIENT, SUBJECT, BODY, server):
         msg["From"] = EMAIL_USER
         msg["To"] = RECIPIENT
         server.sendmail(EMAIL_USER, RECIPIENT, msg.as_string())
-        # return True, None
+        return True, None
     except Exception as err:
         try:
             parsed = []
