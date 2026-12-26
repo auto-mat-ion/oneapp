@@ -1984,7 +1984,7 @@ def process_account_batch_looper_webde(
     IMAP_SERVER = "smtp.web.de"
 
     try:
-        server = smtplib.SMTP(IMAP_SERVER, 587)
+        server = smtplib.SMTP(IMAP_SERVER, 587, timeout=5)
         server.starttls()
         pp = server.login(EMAIL_USER, EMAIL_PASS)
         if str(pp[1], "utf-8") == "Authentication succeeded":
