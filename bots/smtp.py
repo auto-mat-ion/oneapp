@@ -2327,8 +2327,9 @@ def process_account_batch_webde(
                         "batch_fail": 0,
                         "label": label,
                     }
+
                 else:
-                    recipients.return_batch(batch)
+                    # recipients.return_batch(batch)
                     log(f"  ✗ {_short(email)} {label} : {err} ")
                     return {
                         "sent": len(batch),
