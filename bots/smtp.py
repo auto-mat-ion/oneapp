@@ -2031,7 +2031,7 @@ def process_account_batch_looper_webde(
             ):
                 log(f"  == {_short(EMAIL_USER)}: Reconnecting VPN")
                 connect_berlin_nord()
-                time.sleep(7)
+                time.sleep(10)
                 log(f"  == {_short(EMAIL_USER)}: Reconnected VPN")
 
                 server = smtplib.SMTP(IMAP_SERVER, 587, timeout=5)
@@ -2086,14 +2086,17 @@ def process_account_batch_looper_webde(
             return result
 
         if state.sent == 0:
-            log(f"  - {_short(state.account['email'])}: no emails sent; skipping")
+            # log(f"  - {_short(state.account['email'])}: no emails sent; skipping")
             # return {"skipped": True}
+            pass
         if state.completed:
-            log(f"  - {_short(state.account['email'])}: completed sending")
+            # log(f"  - {_short(state.account['email'])}: completed sending")
             # return result
+            pass
         if _shutdown.is_set():
-            log(f"  - {_short(state.account['email'])}: shutdown initiated; skipping")
+            # log(f"  - {_short(state.account['email'])}: shutdown initiated; skipping")
             # return {"skipped": True}
+            pass
 
         if result.get("sent"):
             total_sent += result["sent"]
