@@ -2018,7 +2018,6 @@ def process_account_batch_looper_webde(
             body=body,
             server=server,
         )
-        time.sleep(2)
 
         if result.get("failed") or result.get("skipped"):
             return result
