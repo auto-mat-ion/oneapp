@@ -23,6 +23,7 @@ from urllib.parse import quote_plus
 import smtplib
 from email.mime.text import MIMEText
 
+
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -158,6 +159,36 @@ def stop_scrper():
     _website_scanner_process = None
     _set_scrper_status("STOP")
     time.sleep(60)
+
+
+def connect_berlin_nord():
+    # Check standard Windows installation folders
+    possible_paths = [
+        r"C:\Program Files\NordVPN\nordvpn.exe",
+        r"C:\Program Files (x86)\NordVPN\nordvpn.exe",
+    ]
+
+    exe_path = next((p for p in possible_paths if os.path.exists(p)), None)
+
+    if not exe_path:
+        print("Error: nordvpn.exe not found in default Program Files folders.")
+        return
+
+    print(f"Found NordVPN at: {exe_path}")
+
+    try:
+        print("Disconnecting current session...")
+        subprocess.run([exe_path, "-d"], check=False)
+        time.sleep(3)
+
+        print("Connecting to Berlin...")
+        # Try connecting with "Berlin" first
+        subprocess.run([exe_path, "-c", "-g", "Berlin"], check=False)
+
+        print("Command sent! Check the NordVPN app window in a few seconds.")
+
+    except Exception as e:
+        print(f"An error occurred: {e}")
 
 
 def clear_webscanner():
@@ -1991,18 +2022,42 @@ def process_account_batch_looper_webde(
             log(f"  ✓ {_short(EMAIL_USER)}: LOGIN OK")
 
     except Exception as err:
-        log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL : {err}")
-        state.failed = True
-        state.error = f"B_{state.batch_round + 1}: LOGIN_ERROR_{err}"
-        _log_account_status(False)
-        return {
-            "failed": True,
-            "error": state.error,
-            "sent": 0,
-            "batch_success": 0,
-            "batch_fail": 0,
-            "label": "LOGIN_ERROR",
-        }
+        try:
+            if "[WinError 10060]" in err:
+                connect_berlin_nord()
+                time.sleep(7)
+                server = smtplib.SMTP(IMAP_SERVER, 587, timeout=5)
+                server.starttls()
+                pp = server.login(EMAIL_USER, EMAIL_PASS)
+                if str(pp[1], "utf-8") == "Authentication succeeded":
+                    log(f"  ✓ {_short(EMAIL_USER)}: LOGIN OK")
+            else:
+                log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL : {err}")
+                state.failed = True
+                state.error = f"B_{state.batch_round + 1}: LOGIN_ERROR_{err}"
+                _log_account_status(False)
+                return {
+                    "failed": True,
+                    "error": state.error,
+                    "sent": 0,
+                    "batch_success": 0,
+                    "batch_fail": 0,
+                    "label": "LOGIN_ERROR",
+                }
+
+        except Exception as err:
+            log(f"  ✗ {_short(EMAIL_USER)}: LOGIN FAIL : {err}")
+            state.failed = True
+            state.error = f"B_{state.batch_round + 1}: LOGIN_ERROR_{err}"
+            _log_account_status(False)
+            return {
+                "failed": True,
+                "error": state.error,
+                "sent": 0,
+                "batch_success": 0,
+                "batch_fail": 0,
+                "label": "LOGIN_ERROR",
+            }
 
     for mess_num in range(EMAIL_ROUNDS):
         h, link, subj, body = content.get()
