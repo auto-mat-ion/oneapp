@@ -2336,7 +2336,7 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
                 print(f"{email} : Failed to click app password created button")
             return {
                 "status": True,
-                "new_password": new_password,
+                "new_password": password,
                 "app_pass": err,
                 "profile_data": profile_data,
                 "stage": "PROCESSED SUCCESSFULLY",
@@ -2406,6 +2406,3 @@ def run_webde():
             print(f"Exception error in main process: {E}")
         finally:
             driver.quit()
-
-
-# run_webde()
