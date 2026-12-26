@@ -4257,5 +4257,5 @@ if SERVER_IP == "164.132.197.55":
         batch_number=1,
         app_choice=1,
         signal_timestamp=datetime.now(UTC),
-        paRt=1,
+        part=1,
     )
