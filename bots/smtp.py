@@ -2023,9 +2023,17 @@ def process_account_batch_looper_webde(
 
     except Exception as err:
         try:
-            if "[WinError 10060]" in err:
+            err_msg = str(err)
+            if (
+                "timed out" in err_msg.lower()
+                or "host has failed to respond" in err_msg.lower()
+                or isinstance(err, TimeoutError)
+            ):
+                log(f"  == {_short(EMAIL_USER)}: Reconnecting VPN")
                 connect_berlin_nord()
                 time.sleep(7)
+                log(f"  == {_short(EMAIL_USER)}: Reconnected VPN")
+
                 server = smtplib.SMTP(IMAP_SERVER, 587, timeout=5)
                 server.starttls()
                 pp = server.login(EMAIL_USER, EMAIL_PASS)
@@ -2079,13 +2087,13 @@ def process_account_batch_looper_webde(
 
         if state.sent == 0:
             log(f"  - {_short(state.account['email'])}: no emails sent; skipping")
-            return {"skipped": True}
+            # return {"skipped": True}
         if state.completed:
             log(f"  - {_short(state.account['email'])}: completed sending")
-            return result
+            # return result
         if _shutdown.is_set():
             log(f"  - {_short(state.account['email'])}: shutdown initiated; skipping")
-            return {"skipped": True}
+            # return {"skipped": True}
 
         if result.get("sent"):
             total_sent += result["sent"]
@@ -3919,14 +3927,15 @@ def _main_batches_web(
         SUBSEQUENT_BATCHES, \
         SERVER_IP, \
         EMAIL_ROUNDS, \
-        SAMPLE_RECIPIENT_EMAIL
+        SAMPLE_RECIPIENT_EMAIL, \
+        MAX_RUNTIME_SECONDS
     SENDER_APP = app_choice
     print(f"Selected {'New' if SENDER_APP == 2 else 'Old'} app.")
 
     BATCH_NUMBER = str(batch_number)
     print(f"Selected batch: {BATCH_NUMBER}")
     SUBSEQUENT_BATCHES = 1000
-
+    MAX_RUNTIME_SECONDS = 5000 * 60
     EMAIL_ROUNDS = 10
 
     time.sleep(5)
@@ -4035,7 +4044,7 @@ def _main_batches_web(
         return
 
     log("Run signal synced. Starting batch processing...")
-    _start_runtime_watchdog()
+    # _start_runtime_watchdog()
 
     stats = StatsTracker(total_acc, total_rcpt, accounts.accounts)
     run_state["stats"] = stats
