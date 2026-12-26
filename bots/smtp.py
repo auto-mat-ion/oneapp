@@ -3870,10 +3870,7 @@ def _main_batches_web(
 
     BATCH_NUMBER = str(batch_number)
     print(f"Selected batch: {BATCH_NUMBER}")
-    if SERVER_IP in OLD_SENDERS_SERVERS:
-        SUBSEQUENT_BATCHES = 100
-    else:
-        SUBSEQUENT_BATCHES = 100
+    SUBSEQUENT_BATCHES = 1000
 
     EMAIL_ROUNDS = 10
 
@@ -4147,7 +4144,7 @@ def _main_batches_web(
             log(
                 f"Batch {round_idx + 1} used its slot for: {batch_elapsed:.1f}s = {batch_elapsed / 60:.1f} minutes"
             )
-            batch_wait_time = max(random.randint(20, 30))
+            batch_wait_time = random.randint(20, 30)
             if batch_wait_time > 0 and round_idx < SUBSEQUENT_BATCHES:
                 log(
                     f"Waiting {batch_wait_time:.1f}s = {batch_wait_time / 60:.1f} minutes before next batch..."
