@@ -57,6 +57,36 @@ THE_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 utils_dir = os.path.normpath(os.path.join(THE_BASE_DIR, "../utils"))
 
 
+def connect_berlin_nord():
+    # Check standard Windows installation folders
+    possible_paths = [
+        r"C:\Program Files\NordVPN\nordvpn.exe",
+        r"C:\Program Files (x86)\NordVPN\nordvpn.exe",
+    ]
+
+    exe_path = next((p for p in possible_paths if os.path.exists(p)), None)
+
+    if not exe_path:
+        print("Error: nordvpn.exe not found in default Program Files folders.")
+        return
+
+    print(f"Found NordVPN at: {exe_path}")
+
+    try:
+        print("Disconnecting current session...")
+        subprocess.run([exe_path, "-d"], check=False)
+        time.sleep(3)
+
+        print("Connecting to Berlin...")
+        # Try connecting with "Berlin" first
+        subprocess.run([exe_path, "-c", "-g", "Berlin"], check=False)
+
+        print("Command sent! Check the NordVPN app window in a few seconds.")
+
+    except Exception as e:
+        print(f"An error occurred: {e}")
+
+
 def connect_new_random():
     try:
         vpn_country = PREFERRED_SMS_COUNTRY.lower()
@@ -1977,14 +2007,14 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
         stage = "Initializing data"
         email = profile_data.get("email")
         password = profile_data.get("pass")
-        new_password = generate_password(length=random.randint(12, 16))
-        print(f"Generated new password: {new_password}")
+        # new_password = generate_password(length=random.randint(12, 16))
+        # print(f"Generated new password: {new_password}")
         stage = "Initializing driver"
         country = PREFERRED_SMS_COUNTRY
         update_accounts_data(
             email,
-            password=new_password,
-            old_password=password,
+            # password=new_password,
+            # old_password=password,
             proxy_used=proxy,
             country=country,
             has_recovery_phone="NONE",
@@ -2164,76 +2194,76 @@ def change_pass_and_get_new_app_pass(driver, profile_data, proxy):
         time.sleep(random.uniform(3.1, 5.2))
         print(f"{email} : Clicked manage button")
         stage = "Clicking login and security menu"
-        status = click_login_and_security_menu(driver)
-        if not status:
-            print(f"{email} : Failed to click login and security menu")
-            return {
-                "status": False,
-                "error": "Failed to click login and security menu",
-                "stage": stage,
-                "profile_data": profile_data,
-            }
-        print(f"{email} : Clicked login and security menu")
-        time.sleep(random.uniform(1.1, 3.2))
-        stage = "Clicking change password button"
-        status = click_change_pass_btn(driver)
-        if not status:
-            print(f"{email} : Failed to click change password button")
-            return {
-                "status": False,
-                "error": "Failed to click change password button",
-                "stage": stage,
-                "profile_data": profile_data,
-            }
-        print(f"{email} : Clicked change password button")
-        stage = "Entering current password"
-        time.sleep(random.uniform(1.1, 3.2))
-        status = enter_current_password_input_visible(driver, password)
-        if not status:
-            print(f"{email} : Failed to enter current password")
-            return {
-                "status": False,
-                "error": "Failed to enter current password",
-                "stage": stage,
-                "profile_data": profile_data,
-            }
-        print(f"{email} : Entered current password")
-        time.sleep(random.uniform(1.1, 3.2))
-        stage = "Entering new password"
-        status = enter_new_password_input_visible(driver, new_password)
-        if not status:
-            print(f"{email} : Failed to enter new password")
-            return {
-                "status": False,
-                "error": "Failed to enter new password",
-                "stage": stage,
-                "profile_data": profile_data,
-            }
-        print(f"{email} : Entered new password")
-        time.sleep(random.uniform(1.1, 3.2))
-        stage = "Entering confirm new password"
-        status = enter_confirm_new_password_input_visible(driver, new_password)
-        if not status:
-            print(f"{email} : Failed to enter confirm new password")
-            return {
-                "status": False,
-                "error": "Failed to enter confirm new password",
-                "stage": stage,
-                "profile_data": profile_data,
-            }
-        print(f"{email} : Entered confirm new password")
-        time.sleep(random.uniform(1.1, 3.2))
-        stage = "Clicking change password button"
-        status = click_change_password_button(driver)
-        if not status:
-            print(f"{email} : Failed to click change password button")
-            update_accounts_data(email, changed_pass="NO")
-            # return {"status": False, "error": "Failed to click change password button", "stage": stage,"profile_data":profile_data}
-        else:
-            profile_data["pass"] = new_password
-            update_accounts_data(email, changed_pass="YES")
-        print(f"{email} : Clicked change password button")
-        time.sleep(random.uniform(3.1, 5.2))
+        # status = click_login_and_security_menu(driver)
+        # if not status:
+        #     print(f"{email} : Failed to click login and security menu")
+        #     return {
+        #         "status": False,
+        #         "error": "Failed to click login and security menu",
+        #         "stage": stage,
+        #         "profile_data": profile_data,
+        #     }
+        # print(f"{email} : Clicked login and security menu")
+        # time.sleep(random.uniform(1.1, 3.2))
+        # stage = "Clicking change password button"
+        # status = click_change_pass_btn(driver)
+        # if not status:
+        #     print(f"{email} : Failed to click change password button")
+        #     return {
+        #         "status": False,
+        #         "error": "Failed to click change password button",
+        #         "stage": stage,
+        #         "profile_data": profile_data,
+        #     }
+        # print(f"{email} : Clicked change password button")
+        # stage = "Entering current password"
+        # time.sleep(random.uniform(1.1, 3.2))
+        # status = enter_current_password_input_visible(driver, password)
+        # if not status:
+        #     print(f"{email} : Failed to enter current password")
+        #     return {
+        #         "status": False,
+        #         "error": "Failed to enter current password",
+        #         "stage": stage,
+        #         "profile_data": profile_data,
+        #     }
+        # print(f"{email} : Entered current password")
+        # time.sleep(random.uniform(1.1, 3.2))
+        # stage = "Entering new password"
+        # status = enter_new_password_input_visible(driver, new_password)
+        # if not status:
+        #     print(f"{email} : Failed to enter new password")
+        #     return {
+        #         "status": False,
+        #         "error": "Failed to enter new password",
+        #         "stage": stage,
+        #         "profile_data": profile_data,
+        #     }
+        # print(f"{email} : Entered new password")
+        # time.sleep(random.uniform(1.1, 3.2))
+        # stage = "Entering confirm new password"
+        # status = enter_confirm_new_password_input_visible(driver, new_password)
+        # if not status:
+        #     print(f"{email} : Failed to enter confirm new password")
+        #     return {
+        #         "status": False,
+        #         "error": "Failed to enter confirm new password",
+        #         "stage": stage,
+        #         "profile_data": profile_data,
+        #     }
+        # print(f"{email} : Entered confirm new password")
+        # time.sleep(random.uniform(1.1, 3.2))
+        # stage = "Clicking change password button"
+        # status = click_change_password_button(driver)
+        # if not status:
+        #     print(f"{email} : Failed to click change password button")
+        #     update_accounts_data(email, changed_pass="NO")
+        #     # return {"status": False, "error": "Failed to click change password button", "stage": stage,"profile_data":profile_data}
+        # else:
+        #     profile_data["pass"] = new_password
+        #     update_accounts_data(email, changed_pass="YES")
+        # print(f"{email} : Clicked change password button")
+        # time.sleep(random.uniform(3.1, 5.2))
         stage = "Clicking login and security menu"
         status = click_login_and_security_menu(driver)
         if not status:
