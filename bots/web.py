@@ -2383,7 +2383,8 @@ def run_webde():
         try:
             keep_alive(current_action=f"running webde : {n}")
             status, profile_data = get_new_profile_data()
-            connect_new_random()
+            # connect_new_random()
+            connect_berlin_nord()
             status, driver, proxy = initialize_new_profile_driver_sbb()
             res = change_pass_and_get_new_app_pass(driver, profile_data, proxy)
             status = "SUCCESS" if res.get("status") else "FAIL"
