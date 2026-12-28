@@ -158,7 +158,7 @@ def stop_scrper():
     global _website_scanner_process
     _website_scanner_process = None
     _set_scrper_status("STOP")
-    time.sleep(60)
+    time.sleep(100)
 
 
 def connect_berlin_nord():
@@ -3049,7 +3049,7 @@ def get_due_smtp_schedule() -> dict:
 
         # rows = [(f"batch_{i}", datetime.now(UTC) + timedelta(minutes=i * 55)) for i in range(5)]  # Mock data for testing
         now_utc = datetime.now(UTC)
-        window = timedelta(minutes=3)
+        window = timedelta(minutes=7)
 
         for schedule_batch, schedule_time in rows:
             try:
