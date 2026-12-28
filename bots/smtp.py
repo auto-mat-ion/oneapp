@@ -2032,7 +2032,7 @@ def process_account_batch_looper_webde(
             ):
                 log(f"  == {_short(EMAIL_USER)}: Reconnecting VPN")
                 connect_berlin_nord()
-                time.sleep(10)
+                time.sleep(15)
                 log(f"  == {_short(EMAIL_USER)}: Reconnected VPN")
 
                 server = smtplib.SMTP(IMAP_SERVER, 587, timeout=5)
