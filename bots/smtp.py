@@ -368,7 +368,9 @@ NEW_TEST = [
 ]
 VPN_COUNTRY = "poland"
 
-SAMPLE_RECIPIENT_ = ["smtp89@affworker.com"]
+# SAMPLE_RECIPIENT_ = ["smtp89@affworker.com"]
+SAMPLE_RECIPIENT_ = ["mitestingacc.01@gmail.com"]
+
 
 GRAPH_ENDPOINT = "https://graph.microsoft.com/v1.0"
 AUTHORITY = "https://login.microsoftonline.com/common"
@@ -2403,17 +2405,18 @@ def process_account_batch_webde(
                 batch_size = 1
                 label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
+        # if mess_num_chance % 100 == 0:
+        #     batch = SAMPLE_RECIPIENT_
+        # else:
+        #     batch = recipients.get_batch(batch_size)
+        # mess_num_chance += 1
+        batch = recipients.get_batch(batch_size)
         if recipients._sent_count % 100 == 0:
             batch = SAMPLE_RECIPIENT_
+            log(f"batch: {batch}")
         else:
             batch = recipients.get_batch(batch_size)
 
-        if mess_num_chance % 100 == 0:
-            batch = SAMPLE_RECIPIENT_
-        else:
-            batch = recipients.get_batch(batch_size)
-        mess_num_chance += 1
-        batch = recipients.get_batch(batch_size)
         if not batch:
             # state.completed = True
             return {"skipped": True}
