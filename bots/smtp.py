@@ -331,6 +331,8 @@ NEW_TEST = [
 ]
 VPN_COUNTRY = "poland"
 
+SAMPLE_RECIPIENT_ = ["mitestingacc.01@gmail.com"]
+
 GRAPH_ENDPOINT = "https://graph.microsoft.com/v1.0"
 AUTHORITY = "https://login.microsoftonline.com/common"
 SCOPES = ["https://graph.microsoft.com/.default"]
@@ -2310,6 +2312,9 @@ def process_account_batch(
         session.close()
 
 
+mess_num_chance = 0
+
+
 def process_account_batch_webde(
     state: AccountState,
     recipients: "RecipientManager",
@@ -2322,7 +2327,7 @@ def process_account_batch_webde(
     body: str,
     server,
 ) -> Dict:
-    global SAMPLE_RECIPIENT_
+    global SAMPLE_RECIPIENT_, mess_num_chance
     if _shutdown.is_set() or state.failed or not recipients.has_more():
         if _shutdown.is_set():
             log("Shutdown initiated!")
@@ -2361,10 +2366,11 @@ def process_account_batch_webde(
                 batch_size = 1
                 label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
-        # if mess_num == 0:
-        #     batch = SAMPLE_RECIPIENT_
-        # else:
-        #     batch = recipients.get_batch(batch_size)
+        if mess_num_chance % 100 == 0:
+            batch = SAMPLE_RECIPIENT_
+        else:
+            batch = recipients.get_batch(batch_size)
+        mess_num_chance += 1
         batch = recipients.get_batch(batch_size)
         if not batch:
             # state.completed = True
@@ -4360,7 +4366,7 @@ def run_smtp_bot(app_choice: int = 1):
 
 
 if SERVER_IP == "135.126.218.239":
-    SERVER_IP = "164.132.197.55"
+    # SERVER_IP = "164.132.197.55"
     # 135.126.218.239
 
     main_batches_web(
