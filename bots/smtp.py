@@ -1,3 +1,9 @@
+import os
+import platform
+import shutil
+import subprocess
+import time
+
 import gc
 import json
 import os
@@ -161,32 +167,63 @@ def stop_scrper():
     time.sleep(100)
 
 
-def connect_berlin_nord():
+def connect_berlin_nord_old():
     # Check standard Windows installation folders
     possible_paths = [
         r"C:\Program Files\NordVPN\nordvpn.exe",
         r"C:\Program Files (x86)\NordVPN\nordvpn.exe",
     ]
-
     exe_path = next((p for p in possible_paths if os.path.exists(p)), None)
-
     if not exe_path:
         print("Error: nordvpn.exe not found in default Program Files folders.")
         return
-
     print(f"Found NordVPN at: {exe_path}")
-
     try:
         print("Disconnecting current session...")
         subprocess.run([exe_path, "-d"], check=False)
         time.sleep(3)
-
         print("Connecting to Berlin...")
         # Try connecting with "Berlin" first
         subprocess.run([exe_path, "-c", "-g", "Berlin"], check=False)
-
         print("Command sent! Check the NordVPN app window in a few seconds.")
+    except Exception as e:
+        print(f"An error occurred: {e}")
 
+
+def connect_berlin_nord():
+    system = platform.system()
+    if system == "Windows":
+        possible_paths = [
+            r"C:\Program Files\NordVPN\nordvpn.exe",
+            r"C:\Program Files (x86)\NordVPN\nordvpn.exe",
+        ]
+        exe_path = next((p for p in possible_paths if os.path.exists(p)), None)
+        if not exe_path:
+            print("Error: nordvpn.exe not found in default Program Files folders.")
+            return
+        disconnect_cmd = [exe_path, "-d"]
+        connect_cmd = [exe_path, "-c", "-g", "Berlin"]
+    elif system == "Linux":
+        exe_path = shutil.which("nordvpn")
+        if not exe_path:
+            print(
+                "Error: 'nordvpn' CLI not found. Ensure NordVPN is installed and in"
+                " your PATH."
+            )
+            return
+        disconnect_cmd = [exe_path, "disconnect"]
+        connect_cmd = [exe_path, "connect", "Berlin"]
+    else:
+        print(f"Unsupported operating system: {system}")
+        return
+    print(f"Found NordVPN at: {exe_path}")
+    try:
+        print("Disconnecting current session...")
+        subprocess.run(disconnect_cmd, check=False)
+        time.sleep(3)
+        print("Connecting to Berlin...")
+        subprocess.run(connect_cmd, check=False)
+        print("Command sent! Check your NordVPN status in a few seconds.")
     except Exception as e:
         print(f"An error occurred: {e}")
 
@@ -331,7 +368,7 @@ NEW_TEST = [
 ]
 VPN_COUNTRY = "poland"
 
-SAMPLE_RECIPIENT_ = ["mitestingacc.01@gmail.com"]
+SAMPLE_RECIPIENT_ = ["smtp89@affworker.com"]
 
 GRAPH_ENDPOINT = "https://graph.microsoft.com/v1.0"
 AUTHORITY = "https://login.microsoftonline.com/common"
@@ -2366,6 +2403,11 @@ def process_account_batch_webde(
                 batch_size = 1
                 label = f"b{state.batch_round + 1}-m{mess_num + 1}"
 
+        if recipients._sent_count % 100 == 0:
+            batch = SAMPLE_RECIPIENT_
+        else:
+            batch = recipients.get_batch(batch_size)
+
         if mess_num_chance % 100 == 0:
             batch = SAMPLE_RECIPIENT_
         else:
@@ -4368,7 +4410,8 @@ def run_smtp_bot(app_choice: int = 1):
 if SERVER_IP == "135.126.218.239":
     # SERVER_IP = "164.132.197.55"
     # 135.126.218.239
-
+    connect_berlin_nord()
+    time.sleep(20)
     main_batches_web(
         batch_number=1,
         app_choice=1,
