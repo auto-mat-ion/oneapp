@@ -1776,7 +1776,8 @@ def update_accounts_data(
                     update_fields.append("country = %s")
                     update_values.append(country)
                 if update_fields:
-                    update_values.append(email)
+                    update_fields.append("date_time = %s")
+                    update_values.append(datetime.now())
                     query = (
                         "UPDATE oneapp.webde_accounts_details SET "
                         f"{', '.join(update_fields)} WHERE email = %s"
