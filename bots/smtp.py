@@ -1729,13 +1729,13 @@ class AccountManagerwebde:
             try:
                 cursor = conn.cursor()
 
-                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s offset 15"
+                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s "
 
                 params = [SERVER_IP]
                 # if BATCH_NUMBER:
                 #     query += " AND batch = %s "
                 #     params.append(f"batch_{BATCH_NUMBER}")
-                query += " LIMIT 2000 OFFSET 0"
+                query += " LIMIT 2000 OFFSET 15"
                 cursor.execute(query, params)
                 rows = cursor.fetchall()
                 cursor.close()
