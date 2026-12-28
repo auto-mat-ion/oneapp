@@ -1735,7 +1735,7 @@ class AccountManagerwebde:
                 # if BATCH_NUMBER:
                 #     query += " AND batch = %s "
                 #     params.append(f"batch_{BATCH_NUMBER}")
-                query += " LIMIT 2000 OFFSET 15"
+                query += " LIMIT 2000 OFFSET 0"
                 cursor.execute(query, params)
                 rows = cursor.fetchall()
                 cursor.close()
@@ -4415,9 +4415,7 @@ def run_smtp_bot(app_choice: int = 1):
         time.sleep(5)
 
 
-if SERVER_IP == "135.126.218.239":
-    # SERVER_IP = "164.132.197.55"
-    # 135.126.218.239
+if SERVER_IP in ["135.126.218.239", "135.126.218.241", "135.126.222.2"]:
     connect_berlin_nord()
     time.sleep(20)
     main_batches_web(
