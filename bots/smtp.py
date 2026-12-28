@@ -1729,7 +1729,7 @@ class AccountManagerwebde:
             try:
                 cursor = conn.cursor()
 
-                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s "
+                query = "SELECT DISTINCT(a.email), a.pass, a.recovery FROM oneapp.sender_input_accounts a WHERE a.server_ip = %s offset 15"
 
                 params = [SERVER_IP]
                 # if BATCH_NUMBER:
@@ -2411,11 +2411,16 @@ def process_account_batch_webde(
         #     batch = recipients.get_batch(batch_size)
         # mess_num_chance += 1
         batch = recipients.get_batch(batch_size)
-        if recipients._sent_count % 100 == 0:
+        # if recipients._sent_count % 100 == 0:
+        #     batch = SAMPLE_RECIPIENT_
+        #     log(f"batch: {batch}")
+        # else:
+        #     batch = recipients.get_batch(batch_size)
+        if mess_num_chance % 100 == 0:
             batch = SAMPLE_RECIPIENT_
-            log(f"batch: {batch}")
         else:
             batch = recipients.get_batch(batch_size)
+        mess_num_chance += 1
 
         if not batch:
             # state.completed = True
