@@ -6632,12 +6632,16 @@ def _load_existing_supplier_record_keys(downloads_dir):
         )
 
     record_keys = set()
+    existing_record_count = 0
+    existing_files = []
     for csv_path in sorted(downloads_dir.glob("suppliers*.csv")):
+        existing_files.append(csv_path.name)
         with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
             for record in csv.DictReader(csv_file):
                 if record:
+                    existing_record_count += 1
                     record_keys.add(_supplier_record_key(record))
-    return record_keys
+    return record_keys, existing_record_count, existing_files
 
 
 def _count_supplier_csv_blobs(conn):
@@ -6717,6 +6721,8 @@ def _write_supplier_csv_parts(
     current_part_size = 0
     part_number = 0
     record_count = 0
+    database_record_count = 0
+    filtered_record_count = 0
     processed_blobs = 0
 
     def open_next_part():
@@ -6765,8 +6771,10 @@ def _write_supplier_csv_parts(
                         for record in csv.DictReader(text_stream):
                             if not record:
                                 continue
+                            database_record_count += 1
                             record_key = _supplier_record_key(record)
                             if record_key in existing_record_keys:
+                                filtered_record_count += 1
                                 continue
                             existing_record_keys.add(record_key)
                             row_text = _supplier_csv_row_text(headers, record)
@@ -6794,7 +6802,12 @@ def _write_supplier_csv_parts(
         finally:
             cursor.close()
         finish_part()
-        return part_paths, record_count
+        return (
+            part_paths,
+            database_record_count,
+            filtered_record_count,
+            record_count,
+        )
     except Exception:
         if current_file is not None:
             current_file.close()
@@ -6967,13 +6980,17 @@ def scraper_management():
     if st.button("Prepare suppliers data", key="prepare_suppliers_data"):
         st.session_state.pop(prepared_suppliers_key, None)
         st.session_state.pop("prepared_suppliers_count", None)
+        st.session_state.pop("prepared_suppliers_metrics", None)
+        st.session_state.pop("prepared_suppliers_history_files", None)
         conn = get_db_connection()
         if conn is not None:
             with st.spinner("Fetching and combining supplier data..."):
                 try:
-                    existing_record_keys = _load_existing_supplier_record_keys(
-                        SUPPLIER_DOWNLOADS_DIR
-                    )
+                    (
+                        existing_record_keys,
+                        existing_record_count,
+                        existing_files,
+                    ) = _load_existing_supplier_record_keys(SUPPLIER_DOWNLOADS_DIR)
                     total_blobs = _count_supplier_csv_blobs(conn)
                     progress_bar = st.progress(
                         0.0, text="Scanning supplier CSV headers..."
@@ -7006,7 +7023,12 @@ def scraper_management():
                                 text=f"Writing supplier data: {completed:,}/{total:,} source rows",
                             )
 
-                        part_paths, record_count = _write_supplier_csv_parts(
+                        (
+                            part_paths,
+                            database_record_count,
+                            filtered_record_count,
+                            record_count,
+                        ) = _write_supplier_csv_parts(
                             conn,
                             output_dir,
                             datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
@@ -7020,6 +7042,15 @@ def scraper_management():
                             str(path) for path in part_paths
                         ]
                         st.session_state["prepared_suppliers_count"] = record_count
+                        st.session_state["prepared_suppliers_metrics"] = {
+                            "database": database_record_count,
+                            "existing": existing_record_count,
+                            "filtered": filtered_record_count,
+                            "new": record_count,
+                        }
+                        st.session_state["prepared_suppliers_history_files"] = (
+                            existing_files
+                        )
                 except Exception as exc:
                     st.error(f"Unable to prepare supplier data: {exc}")
                 finally:
@@ -7027,6 +7058,15 @@ def scraper_management():
 
     prepared_suppliers_parts = st.session_state.get(prepared_suppliers_key, [])
     if prepared_suppliers_parts:
+        metrics = st.session_state.get("prepared_suppliers_metrics", {})
+        st.write(f"Total records from db count: {metrics.get('database', 0):,}")
+        st.write(f"Total existing records count: {metrics.get('existing', 0):,}")
+        st.write(f"Filtered records count: {metrics.get('filtered', 0):,}")
+        st.write(f"New undownloaded records count: {metrics.get('new', 0):,}")
+        st.write("Files checked in Downloads:")
+        st.write(st.session_state.get("prepared_suppliers_history_files", []))
+        st.write("New files prepared:")
+        st.write([Path(path).name for path in prepared_suppliers_parts])
         st.write(
             f"Prepared {st.session_state.get('prepared_suppliers_count', 0):,} "
             f"supplier records in {len(prepared_suppliers_parts)} CSV part(s)."
