@@ -6873,7 +6873,6 @@ def scraper_management():
         distribution_display.dataframe(
             pd.DataFrame(preview),
             hide_index=True,
-            alt="Per-server scraper input distribution",
         )
 
         remaining_count = len(distribution) - len(uploaded_servers)
@@ -6937,7 +6936,6 @@ def scraper_management():
                 distribution_display.dataframe(
                     pd.DataFrame(preview),
                     hide_index=True,
-                    alt="Per-server scraper input distribution",
                 )
                 progress_fraction = completed_servers / total_servers
                 progress.progress(
@@ -6971,7 +6969,6 @@ def scraper_management():
                 "Suppliers %": st.column_config.NumberColumn(format="%.1f%%"),
             },
             hide_index=True,
-            alt="Scraper statistics by server with aggregate totals",
         )
 
     st.divider()
