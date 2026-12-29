@@ -2,6 +2,7 @@ import math
 import os
 import random
 import csv
+import hashlib
 import gc
 import time
 import streamlit as st
@@ -6480,7 +6481,9 @@ def get_scraper_stats_df():
         for column in stat_columns:
             total_row[column] = int(df[column].sum())
         total_row["processed_percentage"] = (
-            total_row["total_processed_so_far"] / total_row["total_input_at_start"] * 100
+            total_row["total_processed_so_far"]
+            / total_row["total_input_at_start"]
+            * 100
             if total_row["total_input_at_start"]
             else 0
         )
@@ -6585,6 +6588,7 @@ def save_scraper_server_input(server_ip, file_chunk):
 SUPPLIER_DB_BATCH_SIZE = 5
 SUPPLIER_EXPORT_PART_MAX_BYTES = 180 * 1024 * 1024
 SUPPLIER_EXPORT_MAX_AGE_SECONDS = 24 * 60 * 60
+SUPPLIER_DOWNLOADS_DIR = Path(r"C:\Users\Administrator\Downloads")
 
 
 def _supplier_blob_text_stream(content):
@@ -6609,6 +6613,31 @@ def _supplier_csv_row_text(headers, row):
         extrasaction="ignore",
     ).writerow(row)
     return buffer.getvalue()
+
+
+def _supplier_record_key(record):
+    normalized = sorted(
+        (str(field), value)
+        for field, value in record.items()
+        if value not in (None, "")
+    )
+    serialized = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).digest()
+
+
+def _load_existing_supplier_record_keys(downloads_dir):
+    if not downloads_dir.is_dir():
+        raise FileNotFoundError(
+            f"Supplier download history folder was not found: {downloads_dir}"
+        )
+
+    record_keys = set()
+    for csv_path in sorted(downloads_dir.glob("suppliers*.csv")):
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+            for record in csv.DictReader(csv_file):
+                if record:
+                    record_keys.add(_supplier_record_key(record))
+    return record_keys
 
 
 def _count_supplier_csv_blobs(conn):
@@ -6671,6 +6700,7 @@ def _write_supplier_csv_parts(
     output_dir,
     export_id,
     headers,
+    existing_record_keys,
     total_blobs=0,
     progress_callback=None,
 ):
@@ -6735,6 +6765,10 @@ def _write_supplier_csv_parts(
                         for record in csv.DictReader(text_stream):
                             if not record:
                                 continue
+                            record_key = _supplier_record_key(record)
+                            if record_key in existing_record_keys:
+                                continue
+                            existing_record_keys.add(record_key)
                             row_text = _supplier_csv_row_text(headers, record)
                             row_size = len(row_text.encode("utf-8"))
                             if header_size + row_size > SUPPLIER_EXPORT_PART_MAX_BYTES:
@@ -6937,6 +6971,9 @@ def scraper_management():
         if conn is not None:
             with st.spinner("Fetching and combining supplier data..."):
                 try:
+                    existing_record_keys = _load_existing_supplier_record_keys(
+                        SUPPLIER_DOWNLOADS_DIR
+                    )
                     total_blobs = _count_supplier_csv_blobs(conn)
                     progress_bar = st.progress(
                         0.0, text="Scanning supplier CSV headers..."
@@ -6974,6 +7011,7 @@ def scraper_management():
                             output_dir,
                             datetime.now().strftime("%Y%m%d_%H%M%S_%f"),
                             headers,
+                            existing_record_keys,
                             total_blobs=total_blobs,
                             progress_callback=update_write_progress,
                         )
