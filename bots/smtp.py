@@ -3984,7 +3984,8 @@ def _main_batches_web(
         SERVER_IP, \
         EMAIL_ROUNDS, \
         SAMPLE_RECIPIENT_EMAIL, \
-        MAX_RUNTIME_SECONDS
+        MAX_RUNTIME_SECONDS, \
+        SAMPLE_RECIPIENT_
     SENDER_APP = app_choice
     print(f"Selected {'New' if SENDER_APP == 2 else 'Old'} app.")
 
@@ -4046,6 +4047,7 @@ def _main_batches_web(
     log("Loading content. Please wait...")
     content_part = SERVER_IP if SERVER_IP in NEW_TEST else part
     link_part, test_mail = get_sender_content_server_smtp_data(SERVER_IP)
+    SAMPLE_RECIPIENT_ = [test_mail]
     if stop_loading_if_manual_shutdown():
         return
     content = ContentManager(content_part, link_part)
