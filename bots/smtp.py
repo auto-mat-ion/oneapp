@@ -3975,9 +3975,6 @@ def _main_batches_web(
     run_state,
 ):
     print("***********************Starting***********************************\n\n")
-    signal_epoch = (
-        signal_timestamp.timestamp() if signal_timestamp is not None else time.time()
-    )
 
     global \
         BATCH_NUMBER, \
@@ -4113,7 +4110,6 @@ def _main_batches_web(
     ]
     run_state["account_states"] = account_states
 
-    batch_slot_seconds = 3600
     round_idx = 0
     batch_start_time = time.monotonic()
 
@@ -4126,8 +4122,8 @@ def _main_batches_web(
 
         if not recipients.has_more():
             recipients._load()
-            log("All recipients consumed.")
-            break
+            log("All recipients consumed. Reloading")
+            # break
 
         MAX_CONCURRENT_ACCOUNTS = 1
 
@@ -4256,27 +4252,28 @@ def _main_batches_web(
                 time.monotonic() - batch_start_time,
             )
 
-            if not recipients.has_more():
+            no_recipients_left = not recipients.has_more()
+            if no_recipients_left:
                 recipients._load()
                 log("No recipients left after batch round.")
-                break
 
-            batch_deadline = signal_epoch + (round_idx + 1) * batch_slot_seconds
-            batch_now = time.time()
-            batch_elapsed = batch_now - (signal_epoch + round_idx * batch_slot_seconds)
+            batch_elapsed = time.monotonic() - batch_start_time
             log(
-                f"Batch {round_idx + 1} used its slot for: {batch_elapsed:.1f}s = {batch_elapsed / 60:.1f} minutes"
+                f"Batch {round_idx + 1} ran for: {batch_elapsed:.1f}s = {batch_elapsed / 60:.1f} minutes"
             )
-            batch_wait_time = random.randint(20, 30)
-            if batch_wait_time > 0 and round_idx < SUBSEQUENT_BATCHES:
+            batch_wait_time = max(0, 30 * 60 - batch_elapsed)
+            if batch_wait_time > 0:
                 log(
-                    f"Waiting {batch_wait_time:.1f}s = {batch_wait_time / 60:.1f} minutes before next batch..."
+                    f"Waiting {batch_wait_time:.1f}s = {batch_wait_time / 60:.1f} minutes to reach the 30-minute minimum..."
                 )
                 _shutdown.wait(batch_wait_time)
 
             if _shutdown.is_set():
                 log("Shutdown: stopping batch rounds. Reason: " + _shutdown_reason)
                 continue
+
+            if no_recipients_left:
+                break
 
         round_idx += 1
         log("=" * 55)
@@ -4415,7 +4412,13 @@ def run_smtp_bot(app_choice: int = 1):
         time.sleep(5)
 
 
-if SERVER_IP in ["135.126.218.239", "135.126.218.241", "135.126.222.2"]:
+if SERVER_IP in [
+    "135.126.218.239",
+    "135.126.218.241",
+    "135.126.222.2",
+    "135.126.222.39",
+    "164.132.197.55",
+]:
     connect_berlin_nord()
     time.sleep(20)
     main_batches_web(
