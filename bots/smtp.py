@@ -4051,7 +4051,9 @@ def _main_batches_web(
     if stop_loading_if_manual_shutdown():
         return
     content = ContentManager(content_part, link_part)
+    content.links = [f"https://{i}" for i in content.links]
     run_state["content"] = content
+
     if stop_loading_if_manual_shutdown():
         return
     log(f"Loaded content and test mail: {test_mail} ")
