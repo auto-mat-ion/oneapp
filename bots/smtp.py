@@ -4054,7 +4054,8 @@ def _main_batches_web(
     run_state["content"] = content
     if stop_loading_if_manual_shutdown():
         return
-    log(f"Loaded content and test mail: {test_mail}")
+    log(f"Loaded content and test mail: {test_mail} ")
+    log(f"Sample content: {content.get()}")
 
     if not content.is_valid():
         log("✗ Missing content (need subjects, texts, links). Exiting.")
