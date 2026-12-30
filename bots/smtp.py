@@ -4143,7 +4143,7 @@ def _main_batches_web(
         # active_states = [s for s in account_states]
         log(f"Active accounts for this batch: {len(active_states)}\n\n{'=' * 55}\n")
         update_server_status(
-            f"Running - b{round_idx + 1} : {len(active_states)} acc : {len(accounts.accounts) - len(active_states)} failed"
+            f"WEB.DE - Running - b{round_idx + 1} : {len(active_states)} acc : {len(accounts.accounts) - len(active_states)} failed"
         )
         if not active_states:
             break
@@ -4418,11 +4418,13 @@ def run_smtp_bot(app_choice: int = 1):
 
 
 if SERVER_IP in [
+    "163.245.214.74",
+    "164.132.197.55",
     "135.126.218.239",
     "135.126.218.241",
     "135.126.222.2",
     "135.126.222.39",
-    "164.132.197.55",
+    "162.245.186.120",
 ]:
     connect_berlin_nord()
     time.sleep(20)
