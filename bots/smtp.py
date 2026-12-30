@@ -3399,11 +3399,11 @@ def is_server_authorized() -> bool:
 
 def is_linux_server() -> bool:
     if not SERVER_IP:
-        return False
+        return True
 
     conn = _get_db_connection()
     if conn is None:
-        return False
+        return True
 
     try:
         cursor = conn.cursor()
@@ -3423,7 +3423,7 @@ def is_linux_server() -> bool:
             )
         )
     except Exception:
-        return False
+        return True
     finally:
         try:
             conn.close()
