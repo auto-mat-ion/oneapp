@@ -698,7 +698,7 @@ def keep_alive(retries=5, delay=3, current_action=None):
     return False
 
 
-def connect_new_random(vpn_country="poland"):
+def connect_new_random(vpn_country=PREFERRED_SMS_COUNTRY):
     global VPN_CONNECTION_STATUS, VPN_CONNECTION_WATCHDOG, VPN_CONNECTION_WATCHDOG_STOP
 
     try:
@@ -8547,9 +8547,9 @@ def renew_family_hotmail(new_profile_data):
     try:
         _check_shutdown_requested()
         print("\n")
-        vpn_country = new_profile_data.get("country")
+        # vpn_country = new_profile_data.get("country")
 
-        connect_new_random(vpn_country)
+        connect_new_random()
         time.sleep(0.5)
         _check_shutdown_requested()
         email_address = new_profile_data.get("email")
@@ -8825,7 +8825,7 @@ def renew_family_hotmail(new_profile_data):
 
 
 @_run_lifecycle
-def run_renew(country=None):
+def run_renew(country="poland"):
     """
     Creates threads and signs in simultaneously
     """
