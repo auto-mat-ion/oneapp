@@ -44,7 +44,7 @@ except ImportError:  # fallback if SQLAlchemy is unavailable
 import pandas as pd
 import subprocess
 
-SMTP_VERSION = "v2.1.0.3"
+SMTP_VERSION = "v2.1.0.5"
 
 APP2_SERVERS = []
 OLD_SENDERS_SERVERS = []
