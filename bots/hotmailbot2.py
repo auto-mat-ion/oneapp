@@ -6811,6 +6811,11 @@ def leave_subscription_hotmail_resetup_family(driver: sb_cdp.Chrome, new_profile
         print(f"{email_address} : Removed members!")
         print(f"{email_address} : Cancelling subscription.")
         driver.get("https://account.microsoft.com/services/microsoft365")
+
+        BACK_TO_SUBSCRIPTIONS_BUTTON = 'button[aria-label="Back to subscriptions"]'
+        driver.wait_for_element_visible(BACK_TO_SUBSCRIPTIONS_BUTTON, timeout=20)
+        return True, "None"
+
         DROPDOWN_BUTTON_ELEMENT = (
             'div[id="microsoft365-guest-sharing-drawer"]   span[role="button"]'
         )
