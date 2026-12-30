@@ -6809,8 +6809,7 @@ def leave_subscription_hotmail_resetup_family(driver: sb_cdp.Chrome, new_profile
         remove_self_from_family_page_sb(driver, new_profile_data)
         _check_shutdown_requested()
         print(f"{email_address} : Removed members!")
-        print("Cancelling subscription.")
-        driver.gui_click_element()
+        print(f"{email_address} : Cancelling subscription.")
         driver.get("https://account.microsoft.com/services/microsoft365")
         DROPDOWN_BUTTON_ELEMENT = (
             'div[id="microsoft365-guest-sharing-drawer"]   span[role="button"]'
@@ -8634,13 +8633,13 @@ def renew_family_hotmail(new_profile_data):
             # new_profile_logger(email_address, "FAIL", "Error entering code")
             return False, "Error entering code"
         _check_shutdown_requested()
-        print(f"{email_address}: Checking if updating terms page is present")
-        time.sleep(1)
-        if click_next_if_is_updating_terms_page_sb(driver):
-            print(f"{email_address}: Clicked next on updating terms page")
-        else:
-            print(f"{email_address}: No updating terms page found")
-        _check_shutdown_requested()
+        # print(f"{email_address}: Checking if updating terms page is present")
+        # time.sleep(1)
+        # if click_next_if_is_updating_terms_page_sb(driver):
+        #     print(f"{email_address}: Clicked next on updating terms page")
+        # else:
+        #     print(f"{email_address}: No updating terms page found")
+        # _check_shutdown_requested()
         print(f"{email_address}: Checking if account has been locked page is present")
         time.sleep(1)
         if is_your_account_has_been_locked_page_sb(driver):
@@ -8650,16 +8649,16 @@ def renew_family_hotmail(new_profile_data):
             # )
             return False, "ACCOUNT_LOCKED"
         time.sleep(1)
-        print(f"{email_address}: Is your security info")
-        if click_looks_good_button_sb(driver):
-            print(f"{email_address}: Clicked looks good button")
-        print(f"{email_address}: Checking if quick note page is present")
-        time.sleep(1)
-        if click_next_if_a_quick_note_page_sb(driver):
-            print(f"{email_address}: Clicked next on quick note page")
-        else:
-            print(f"{email_address}: No quick note page found")
-        _check_shutdown_requested()
+        # print(f"{email_address}: Is your security info")
+        # if click_looks_good_button_sb(driver):
+        #     print(f"{email_address}: Clicked looks good button")
+        # print(f"{email_address}: Checking if quick note page is present")
+        # time.sleep(1)
+        # if click_next_if_a_quick_note_page_sb(driver):
+        #     print(f"{email_address}: Clicked next on quick note page")
+        # else:
+        #     print(f"{email_address}: No quick note page found")
+        # _check_shutdown_requested()
         print(f"{email_address}: Checking if passkey setup page is present")
         time.sleep(1)
         if cancel_setup_passkey_sb(driver):
