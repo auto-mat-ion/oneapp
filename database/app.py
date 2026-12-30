@@ -8355,6 +8355,7 @@ def main():
                             "run hotmailbot new app",
                             "run resetupbot",
                             "run resetupbot2",
+                            "run renew",
                             "run webde",
                         ],
                         key="fhm_preset_action_sel",
@@ -8531,6 +8532,8 @@ def main():
                                     formatted_action = "run_resetupbot"
                                 elif action_value == "run resetupbot2":
                                     formatted_action = "run_resetupbot2"
+                                elif action_value == "run renew":
+                                    formatted_action = "run_renew"
                                 elif action_value == "run webde":
                                     formatted_action = "run_webde"
                                 else:

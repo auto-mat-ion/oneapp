@@ -6729,6 +6729,117 @@ def cancel_subscription_m365(driver, new_profile_data):
         return False
 
 
+def remove_self_from_family_page_sb(driver, new_profile_data):
+    """
+    Removes members from the family page
+    """
+    try:
+        email_address = new_profile_data.get("email")
+        print(f"{email_address} : Removing members from family page")
+        driver.get("https://account.microsoft.com/family/home")
+        YOUR_OPTION_ELEMET = 'button[aria-label="Your menu"]'
+        REMOVE2_BTN = 'button[aria-label="Leave family group"]'
+        CONFIM_REMOVE = 'button[data-bi-id="remove-member-submit"]'
+        REMOVE_DIALOG = 'div[id*="ModalFocusTrapZone"]'
+
+        print(f"{email_address} : Removing self from family page")
+        for i in range(2):
+            _check_shutdown_requested()
+            try:
+                try:
+                    all_options_buttons = driver.wait_for_element_visible(
+                        YOUR_OPTION_ELEMET, timeout=wait_time
+                    )
+                except:
+                    pass
+
+                time.sleep(1)
+                element = driver.wait_for_element_visible(
+                    YOUR_OPTION_ELEMET, timeout=wait_time
+                )
+
+                time.sleep(1)
+                driver.click(YOUR_OPTION_ELEMET)
+                time.sleep(1)
+                try:
+                    remove_from_family_button = driver.wait_for_element_visible(
+                        REMOVE2_BTN, timeout=wait_time
+                    )
+                    time.sleep(1)
+                    remove_from_family_button.click()
+                    time.sleep(1)
+                except:
+                    pass
+
+                confirm_remove_button = driver.wait_for_element_visible(
+                    CONFIM_REMOVE, timeout=wait_time
+                )
+                time.sleep(0.5)
+                confirm_remove_button.click()
+                time.sleep(0.5)
+
+                retries = 0
+                while retries < 5:
+                    try:
+                        remove_dialog = driver.wait_for_element_visible(
+                            REMOVE_DIALOG, timeout=3
+                        )
+                        time.sleep(1)
+                        if remove_dialog.is_displayed():
+                            time.sleep(2)
+                        else:
+                            break
+                    except:
+                        break
+                    retries += 1
+                time.sleep(1)
+            except:
+                pass
+        return True
+    except:
+        _check_shutdown_requested()
+        return False
+
+
+def leave_subscription_hotmail_resetup_family(driver: sb_cdp.Chrome, new_profile_data):
+    try:
+        email_address = new_profile_data.get("email")
+        print(f"{email_address}: Leaving subscription")
+
+        remove_self_from_family_page_sb(driver, new_profile_data)
+        _check_shutdown_requested()
+        print(f"{email_address} : Removed members!")
+        print("Cancelling subscription.")
+        driver.gui_click_element()
+        driver.get("https://account.microsoft.com/services/microsoft365")
+        DROPDOWN_BUTTON_ELEMENT = (
+            'div[id="microsoft365-guest-sharing-drawer"]   span[role="button"]'
+        )
+        driver.wait_for_element_visible(DROPDOWN_BUTTON_ELEMENT, timeout=20)
+        time.sleep(2)
+        if (
+            driver.wait_for_element_visible(
+                DROPDOWN_BUTTON_ELEMENT, timeout=15
+            ).get_attribute("aria-expanded")
+            == "false"
+        ):
+            time.sleep(1)
+            print(f"{email_address}:Clicked dropdown btn")
+            driver.wait_for_element_visible(DROPDOWN_BUTTON_ELEMENT, timeout=15).click()
+
+        CANCEL_BUTTON_ELEMENT = 'div[data-bi-id="stop-sharing-with-me"]'
+        time.sleep(1)
+        driver.wait_for_element_visible(CANCEL_BUTTON_ELEMENT, timeout=15).click()
+        print(f"{email_address} : Clicked cancel btn")
+        LEAVE_BTN = 'button[aria-label="Leave"]'
+        driver.wait_for_element_visible(LEAVE_BTN, timeout=15).click()
+        print(f"{email_address} : Clicked leave btn")
+        time.sleep(3)
+        return True, "None"
+    except Exception as E:
+        return False, f"Exception leaving sub: {E}"
+
+
 def close_other_tabs(driver):
     """
     Closes all other tabs
@@ -8396,6 +8507,349 @@ def run_resetup_app2(country=None):
             try:
                 _check_shutdown_requested()
                 _, initialize_result = resetup_smtp_app2(new_profile_data)
+                if initialize_result == "NO_LINK":
+                    current_action = "No more links, waiting for signal"
+                    print(current_action)
+                    keep_alive(current_action=current_action)
+                    return "NO_LINKS"
+                elif initialize_result == "ACCOUNT_LOCKED":
+                    locked_acc_sb(new_profile_data)
+
+                if _:
+                    new_profile_logger(
+                        new_profile_data.get("email"),
+                        "SUCCESS",
+                        "PROCESSED SUCCESSFULLY",
+                    )
+                else:
+                    new_profile_logger(
+                        new_profile_data.get("email"), "FAIL", initialize_result
+                    )
+
+            except InterruptedError:
+                return True
+            if SHUTDOWN_REQUESTED:
+                return True
+        else:
+            print("No input emails in database...")
+            return True
+
+
+def renew_family_hotmail(new_profile_data):
+    """
+    Creating a new chrome profile.
+    A dictionary with email_address, and password
+    """
+    try:
+        _check_shutdown_requested()
+        print("\n")
+        vpn_country = new_profile_data.get("country")
+
+        connect_new_random(vpn_country)
+        time.sleep(0.5)
+        _check_shutdown_requested()
+        email_address = new_profile_data.get("email")
+        password = new_profile_data.get("pass")
+        recovery = new_profile_data.get("recovery")
+        recovery_email = recovery
+        status, email_token = get_email_token_sb(recovery_email=recovery)
+        if not status:
+            print(
+                f"{email_address}: Error getting email token for recovery email: {email_token}"
+            )
+            return False, "Error getting email token for recovery email"
+        print(f"{email_address}: Got email token for recovery email")
+        new_profile_data["email_token"] = email_token
+        new_profile_data_original = new_profile_data.copy()
+        retries = 0
+        driver_success = False
+        print(f"{email_address}: Initializing browser driver")
+        while (retries < 3) and (not driver_success):
+            try:
+                status, driverdata, error = initialize_new_profile_driver_sb()
+                if status:
+                    print(f"{email_address}: Driver initialized successfully")
+                    driver, user_path, proxy = driverdata.values()
+                    time.sleep(0.5)
+                    driver.maximize()
+                    time.sleep(0.5)
+                    driver.get(MICROSOFT_LOGIN_URL)
+                    time.sleep(0.5)
+                    driver_success = True
+            except:
+                try:
+                    driver.quit()
+                except:
+                    pass
+                retries += 1
+        _check_shutdown_requested()
+        if not driver_success:
+            print(f"{email_address}: Error initializing new browser driver")
+            # new_profile_logger(
+            #     email_address,
+            #     "FAIL",
+            #     "Error initializing new browser driver. Network or proxy error",
+            # )
+            return False, "Error initializing new browser driver instance"
+        _check_shutdown_requested()
+        if not enter_email_sb(driver=driver, email_address=email_address):
+            print(f"{email_address}: Error entering email")
+            # new_profile_logger(email_address, "FAIL", "Error loading login page")
+            return False, "Error loading login page"
+        time.sleep(1)
+        _check_shutdown_requested()
+        if not click_next_button_sb(driver=driver):
+            print(f"{email_address}: Error clicking next button after entering email")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Error clicking next button after entering email"
+            # )
+            return False, "Error clicking next button after entering email"
+        time.sleep(2)
+        _check_shutdown_requested()
+        if not enter_recovery_email_2_sb(driver, recovery_email):
+            print(f"{email_address}: Failed to enter recovery email")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Error clicking next button after entering email"
+            # )
+            return False, "Error clicking next button after entering email"
+        time.sleep(2)
+        _check_shutdown_requested()
+        if not click_send_code_button_sb(driver):
+            print(f"{email_address}: Failed to click send code button")
+            # new_profile_logger(email_address, "FAIL", "Error clicking send code button")
+            return False, "Error clicking send code button"
+        _check_shutdown_requested()
+        code_status, code = wait_for_code_sb(email_token=email_token)
+        _check_shutdown_requested()
+        if not code_status:
+            print(f"{email_address}: Failed to get code from recovery email")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Error getting code from recovery email"
+            # )
+            return False, "Error getting code from recovery email"
+        print(f"{email_address}: Got code from recovery email: {code}")
+        _check_shutdown_requested()
+        if not enter_code_and_click_next_after_pass_change_sb(driver, code):
+            print(f"{email_address}: Failed to enter code")
+            # new_profile_logger(email_address, "FAIL", "Error entering code")
+            return False, "Error entering code"
+        _check_shutdown_requested()
+        print(f"{email_address}: Checking if updating terms page is present")
+        time.sleep(1)
+        if click_next_if_is_updating_terms_page_sb(driver):
+            print(f"{email_address}: Clicked next on updating terms page")
+        else:
+            print(f"{email_address}: No updating terms page found")
+        _check_shutdown_requested()
+        print(f"{email_address}: Checking if account has been locked page is present")
+        time.sleep(1)
+        if is_your_account_has_been_locked_page_sb(driver):
+            print(f"{email_address}: Account has been locked page found")
+            # new_profile_logger(
+            #     email_address, "FAIL", "Account has been locked page found"
+            # )
+            return False, "ACCOUNT_LOCKED"
+        time.sleep(1)
+        print(f"{email_address}: Is your security info")
+        if click_looks_good_button_sb(driver):
+            print(f"{email_address}: Clicked looks good button")
+        print(f"{email_address}: Checking if quick note page is present")
+        time.sleep(1)
+        if click_next_if_a_quick_note_page_sb(driver):
+            print(f"{email_address}: Clicked next on quick note page")
+        else:
+            print(f"{email_address}: No quick note page found")
+        _check_shutdown_requested()
+        print(f"{email_address}: Checking if passkey setup page is present")
+        time.sleep(1)
+        if cancel_setup_passkey_sb(driver):
+            print(f"{email_address}: Cancelled passkey setup page")
+        else:
+            print(f"{email_address}: No passkey setup page found")
+        _check_shutdown_requested()
+        time.sleep(1)
+        print(f"{email_address}: Checking if stay signed in page is present")
+        if click_stay_signed_in_button_sb(driver):
+            print(f"{email_address}: Clicked stay signed in button")
+        else:
+            print(f"{email_address}: No stay signed in button/btn found")
+        _check_shutdown_requested()
+        time.sleep(1)
+        recovery_email_page_popped_up = "YES"
+        temp_email = recovery_email
+        has_recovery_phone = "NO"
+        recovery_phone_number = ""
+        _check_shutdown_requested()
+        print(f"{email_address}: Finalizing signin")
+        _check_shutdown_requested()
+        close_other_tabs(driver)
+        _check_shutdown_requested()
+        joined_microsoft_premium = "NO"
+        print(f"{email_address}: SUCCESSFULL LOGIN!")
+        _check_shutdown_requested()
+        # update_accounts_data(
+        #     email=email_address,
+        #     profile_dir="NONE",
+        #     proxy_used="NONE",
+        #     password=password,
+        #     has_recovery_email=recovery_email_page_popped_up,
+        #     recovery_email=temp_email,
+        #     has_recovery_phone=has_recovery_phone,
+        #     recovery_phone_number=recovery_phone_number,
+        #     joined_microsoft_premium=joined_microsoft_premium,
+        # )
+        # _check_shutdown_requested()
+        # status, error = change_acc_pass_sb(driver, new_profile_data)
+        # _check_shutdown_requested()
+        # if status:
+        #     print(f"{email_address}: Password changed successfully. New pass: {error}")
+        #     update_accounts_data(email=email_address, password=error)
+        #     new_profile_data["pass"] = error
+        # else:
+        #     print(f"{email_address}: Error changing password: {error}")
+        #     # new_profile_logger(
+        #     email_address,
+        #     "FAIL",
+        #     f"Error changing password: {error}",
+        # )
+        # return False, f"Error changing password: {error}"
+        # retriess = 0
+        # status = False
+        # while retriess < 3:
+        #     status = cancel_subscription_m365(driver, new_profile_data)
+        #     if not status:
+        #         print(f"{email_address}: Subscription not cancelled. retrying...")
+        #         retriess += 1
+        #     else:
+        #         break
+        # if not status:
+        #     print(f"{email_address}: Subscription not cancelled. ")
+        #     new_profile_logger(
+        #         email_address,
+        #         "FAIL",
+        #         "Error cancelling subscription",
+        #     )
+        #     return False, "Error cancelling subscription"
+        # # else:
+        # #     print(f"{email_address}: Successfully cancelled subscription")
+        # print(f"{email_address}: Successfully cancelled subscription")
+
+        print(
+            f"{email_address}: Leaving group and Successfully cancelling subscription"
+        )
+        status, error = leave_subscription_hotmail_resetup_family(
+            driver, new_profile_data=new_profile_data
+        )
+        if not status:
+            print(f"{email_address}: Subscription NOT cancelled. {error}")
+            new_profile_logger(
+                email_address,
+                "FAIL",
+                f"Error cancelling subscription: {error}",
+            )
+            return False, f"Error cancelling subscription: {error}"
+        else:
+            print(f"{email_address}: Successfully cancelled subscription")
+
+        print(f"{email_address}: Joining microsoft premium")
+        driver.refresh()
+        _check_shutdown_requested()
+        join_status = join_family_acc_sb(driver, new_profile_data)
+        if join_status is True:
+            joined_microsoft_premium = "YES"
+            premium_logger(email_address, password, temp_email)
+            update_accounts_data(
+                email=email_address,
+                joined_microsoft_premium=joined_microsoft_premium,
+                join_time_microsoft_premium=datetime.now(),
+            )
+            print(f"{email_address}: Successfully joined microsoft premium")
+        elif join_status == "NO_LINK":
+            print(
+                f"{email_address}: No family links available. Returning to signal wait."
+            )
+            return False, "NO_LINK"
+        else:
+            print(f"{email_address}: Unable to join microsoft premium after 3 retries.")
+            new_profile_logger(
+                email_address,
+                "FAIL",
+                "Unable to join microsoft premium after 3 retries",
+            )
+            return False, "Unable to join microsoft premium after 3 retries"
+
+        # print(f"{email_address}: Setting up SMTP")
+        # _check_shutdown_requested()
+        # driver.refresh()
+        # status, error = smtp_process_sb(driver, new_profile_data)
+        status, error = True, "NONE"
+        if status:
+            print(f"{email_address}: Finalising")
+            new_profile_logger(
+                email_address,
+                "SUCCESS",
+                "Login successfull",
+            )
+            # update_accounts_data(email=email_address, save_smtp="YES")
+            # print(f"{email_address}: Successfully set up SMTP")
+            return True, driver
+        else:
+            print(f"{email_address}: Error setting up SMTP: {error}")
+            # new_profile_logger(
+            #     email_address,
+            #     "FAIL",
+            #     f"Error setting up SMTP: {error}",
+            # )
+            failed_smtp(email_address, password, temp_email)
+            return False, f"Error setting up SMTP: {error}"
+    except Exception as E:
+        try:
+            print(f"{email_address}: Exception occurred: {E}")
+            return False, f"EXCEPTION_ERROR: {E}"
+        except:
+            pass
+        return False, f"Undocumented_error: {E}"
+    finally:
+        try:
+            # time.sleep(60)
+            driver.quit()
+            processed_email(new_profile_data_original)
+            pass
+        except:
+            pass
+        print("\n--------------------------------------\n")
+
+
+@_run_lifecycle
+def run_renew(country=None):
+    """
+    Creates threads and signs in simultaneously
+    """
+    global PREFERRED_SMS_COUNTRY, SHUTDOWN_REQUESTED, PAUSE_REQUESTED, BOT_TYPE
+    BOT_TYPE = "renewbot"
+    if country:
+        PREFERRED_SMS_COUNTRY = str(country).lower()
+    else:
+        PREFERRED_SMS_COUNTRY = "poland"
+    SHUTDOWN_REQUESTED = False
+    PAUSE_REQUESTED = False
+    _start_shutdown_watcher()
+
+    print(
+        f"Starting Resetupbot for country: {PREFERRED_SMS_COUNTRY} and IP: {SERVER_IP}"
+    )
+    while True:
+        if SHUTDOWN_REQUESTED:
+            return True
+
+        status, new_profile_data = get_new_profile_data3()
+
+        if status:
+            if SHUTDOWN_REQUESTED:
+                return True
+            try:
+                _check_shutdown_requested()
+                _, initialize_result = renew_family_hotmail(new_profile_data)
                 if initialize_result == "NO_LINK":
                     current_action = "No more links, waiting for signal"
                     print(current_action)
