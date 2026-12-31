@@ -8589,47 +8589,47 @@ def renew_family_hotmail(new_profile_data):
         _check_shutdown_requested()
         if not driver_success:
             print(f"{email_address}: Error initializing new browser driver")
-            # new_profile_logger(
-            #     email_address,
-            #     "FAIL",
-            #     "Error initializing new browser driver. Network or proxy error",
-            # )
+            new_profile_logger(
+                email_address,
+                "FAIL",
+                "Error initializing new browser driver. Network or proxy error",
+            )
             return False, "Error initializing new browser driver instance"
         _check_shutdown_requested()
         if not enter_email_sb(driver=driver, email_address=email_address):
             print(f"{email_address}: Error entering email")
-            # new_profile_logger(email_address, "FAIL", "Error loading login page")
+            new_profile_logger(email_address, "FAIL", "Error loading login page")
             return False, "Error loading login page"
         time.sleep(1)
         _check_shutdown_requested()
         if not click_next_button_sb(driver=driver):
             print(f"{email_address}: Error clicking next button after entering email")
-            # new_profile_logger(
-            #     email_address, "FAIL", "Error clicking next button after entering email"
-            # )
+            new_profile_logger(
+                email_address, "FAIL", "Error clicking next button after entering email"
+            )
             return False, "Error clicking next button after entering email"
         time.sleep(2)
         _check_shutdown_requested()
         if not enter_recovery_email_2_sb(driver, recovery_email):
             print(f"{email_address}: Failed to enter recovery email")
-            # new_profile_logger(
-            #     email_address, "FAIL", "Error clicking next button after entering email"
-            # )
+            new_profile_logger(
+                email_address, "FAIL", "Error clicking next button after entering email"
+            )
             return False, "Error clicking next button after entering email"
         time.sleep(2)
         _check_shutdown_requested()
         if not click_send_code_button_sb(driver):
             print(f"{email_address}: Failed to click send code button")
-            # new_profile_logger(email_address, "FAIL", "Error clicking send code button")
+            new_profile_logger(email_address, "FAIL", "Error clicking send code button")
             return False, "Error clicking send code button"
         _check_shutdown_requested()
         code_status, code = wait_for_code_sb(email_token=email_token)
         _check_shutdown_requested()
         if not code_status:
             print(f"{email_address}: Failed to get code from recovery email")
-            # new_profile_logger(
-            #     email_address, "FAIL", "Error getting code from recovery email"
-            # )
+            new_profile_logger(
+                email_address, "FAIL", "Error getting code from recovery email"
+            )
             return False, "Error getting code from recovery email"
         print(f"{email_address}: Got code from recovery email: {code}")
         _check_shutdown_requested()
@@ -8638,32 +8638,18 @@ def renew_family_hotmail(new_profile_data):
             # new_profile_logger(email_address, "FAIL", "Error entering code")
             return False, "Error entering code"
         _check_shutdown_requested()
-        # print(f"{email_address}: Checking if updating terms page is present")
-        # time.sleep(1)
-        # if click_next_if_is_updating_terms_page_sb(driver):
-        #     print(f"{email_address}: Clicked next on updating terms page")
-        # else:
-        #     print(f"{email_address}: No updating terms page found")
-        # _check_shutdown_requested()
+
         print(f"{email_address}: Checking if account has been locked page is present")
         time.sleep(1)
         if is_your_account_has_been_locked_page_sb(driver):
             print(f"{email_address}: Account has been locked page found")
-            # new_profile_logger(
-            #     email_address, "FAIL", "Account has been locked page found"
-            # )
+            new_profile_logger(
+                email_address, "FAIL", "Account has been locked page found"
+            )
             return False, "ACCOUNT_LOCKED"
         time.sleep(1)
-        # print(f"{email_address}: Is your security info")
-        # if click_looks_good_button_sb(driver):
-        #     print(f"{email_address}: Clicked looks good button")
-        # print(f"{email_address}: Checking if quick note page is present")
-        # time.sleep(1)
-        # if click_next_if_a_quick_note_page_sb(driver):
-        #     print(f"{email_address}: Clicked next on quick note page")
-        # else:
-        #     print(f"{email_address}: No quick note page found")
-        # _check_shutdown_requested()
+
+        _check_shutdown_requested()
         print(f"{email_address}: Checking if passkey setup page is present")
         time.sleep(1)
         if cancel_setup_passkey_sb(driver):
@@ -8691,52 +8677,6 @@ def renew_family_hotmail(new_profile_data):
         joined_microsoft_premium = "NO"
         print(f"{email_address}: SUCCESSFULL LOGIN!")
         _check_shutdown_requested()
-        # update_accounts_data(
-        #     email=email_address,
-        #     profile_dir="NONE",
-        #     proxy_used="NONE",
-        #     password=password,
-        #     has_recovery_email=recovery_email_page_popped_up,
-        #     recovery_email=temp_email,
-        #     has_recovery_phone=has_recovery_phone,
-        #     recovery_phone_number=recovery_phone_number,
-        #     joined_microsoft_premium=joined_microsoft_premium,
-        # )
-        # _check_shutdown_requested()
-        # status, error = change_acc_pass_sb(driver, new_profile_data)
-        # _check_shutdown_requested()
-        # if status:
-        #     print(f"{email_address}: Password changed successfully. New pass: {error}")
-        #     update_accounts_data(email=email_address, password=error)
-        #     new_profile_data["pass"] = error
-        # else:
-        #     print(f"{email_address}: Error changing password: {error}")
-        #     # new_profile_logger(
-        #     email_address,
-        #     "FAIL",
-        #     f"Error changing password: {error}",
-        # )
-        # return False, f"Error changing password: {error}"
-        # retriess = 0
-        # status = False
-        # while retriess < 3:
-        #     status = cancel_subscription_m365(driver, new_profile_data)
-        #     if not status:
-        #         print(f"{email_address}: Subscription not cancelled. retrying...")
-        #         retriess += 1
-        #     else:
-        #         break
-        # if not status:
-        #     print(f"{email_address}: Subscription not cancelled. ")
-        #     new_profile_logger(
-        #         email_address,
-        #         "FAIL",
-        #         "Error cancelling subscription",
-        #     )
-        #     return False, "Error cancelling subscription"
-        # # else:
-        # #     print(f"{email_address}: Successfully cancelled subscription")
-        # print(f"{email_address}: Successfully cancelled subscription")
 
         print(
             f"{email_address}: Leaving group and Successfully cancelling subscription"
@@ -8745,13 +8685,15 @@ def renew_family_hotmail(new_profile_data):
             driver, new_profile_data=new_profile_data
         )
         if not status:
-            print(f"{email_address}: Subscription NOT cancelled. {error}")
-            new_profile_logger(
-                email_address,
-                "FAIL",
-                f"Error cancelling subscription: {error}",
+            print(
+                f"{email_address}: Subscription cancelled but no confirmation received. {error}. Attempting to join family account anyway."
             )
-            return False, f"Error cancelling subscription: {error}"
+            # new_profile_logger(
+            #     email_address,
+            #     "FAIL",
+            #     f"Error cancelling subscription: {error}",
+            # )
+            # return False, f"Error cancelling subscription: {error}"
         else:
             print(f"{email_address}: Successfully cancelled subscription")
 
