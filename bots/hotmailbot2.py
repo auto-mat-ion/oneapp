@@ -8768,6 +8768,13 @@ def renew_family_hotmail(new_profile_data):
                 join_time_microsoft_premium=datetime.now(),
             )
             print(f"{email_address}: Successfully joined microsoft premium")
+            print(f"{email_address}: Finalising")
+            new_profile_logger(
+                email_address,
+                "SUCCESS",
+                "Login successfull",
+            )
+            return True, driver
         elif join_status == "NO_LINK":
             print(
                 f"{email_address}: No family links available. Returning to signal wait."
@@ -8862,16 +8869,16 @@ def run_renew(country="poland"):
                 elif initialize_result == "ACCOUNT_LOCKED":
                     locked_acc_sb(new_profile_data)
 
-                if _:
-                    new_profile_logger(
-                        new_profile_data.get("email"),
-                        "SUCCESS",
-                        "PROCESSED SUCCESSFULLY",
-                    )
-                else:
-                    new_profile_logger(
-                        new_profile_data.get("email"), "FAIL", initialize_result
-                    )
+                # if _:
+                #     new_profile_logger(
+                #         new_profile_data.get("email"),
+                #         "SUCCESS",
+                #         "PROCESSED SUCCESSFULLY",
+                #     )
+                # else:
+                #     new_profile_logger(
+                #         new_profile_data.get("email"), "FAIL", initialize_result
+                #     )
 
             except InterruptedError:
                 return True
