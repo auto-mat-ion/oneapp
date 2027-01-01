@@ -1937,50 +1937,76 @@ def get_family_link():
                         )
                     )
 
-            def fetch_extracted_links():
+            def claim_next_extracted_link():
                 conn = get_db_connection()
                 if conn is None:
                     raise Exception("Unable to connect to database.")
-                cursor = conn.cursor()
-                cursor.execute(
-                    "SELECT link, country FROM familybot_extracted_family_links WHERE LOWER(country) = %s ORDER BY link_id desc",
-                    (PREFERRED_SMS_COUNTRY.lower(),),
-                )
-                result = cursor.fetchall()
-                cursor.close()
-                conn.close()
-                return result
-
-            links = execute_db_action(fetch_extracted_links)
-            if not links:
-                return False, "NO_LINK"
-
-            for link, country in links:
-
-                def fetch_times_used():
-                    conn = get_db_connection()
-                    if conn is None:
-                        raise Exception("Unable to connect to database.")
+                cursor = None
+                try:
+                    conn.start_transaction()
                     cursor = conn.cursor()
                     cursor.execute(
-                        "SELECT times_used FROM link_stats WHERE link = %s  LIMIT 1",
-                        (link,),
+                        "SELECT link_id, link, country "
+                        "FROM familybot_extracted_family_links "
+                        "WHERE LOWER(country) = %s "
+                        "ORDER BY link_id DESC LIMIT 1 FOR UPDATE SKIP LOCKED",
+                        (PREFERRED_SMS_COUNTRY.lower(),),
                     )
                     row = cursor.fetchone()
-                    cursor.close()
-                    conn.close()
-                    return row[0] if row else 0
+                    if row is None:
+                        conn.commit()
+                        return None
 
-                times_used = execute_db_action(fetch_times_used)
-                if times_used >= 5:
-                    successfully_worked_links(link)
-                else:
-                    if move_family_link_to_processing(link, country):
-                        return True, link
+                    link_id, link, country = row
+                    cursor.execute(
+                        "SELECT times_used FROM link_stats WHERE link = %s LIMIT 1",
+                        (link,),
+                    )
+                    times_used_row = cursor.fetchone()
+                    times_used = int(times_used_row[0] or 0) if times_used_row else 0
+
+                    if times_used >= 5:
+                        cursor.execute(
+                            "INSERT INTO used_5_times_family_links "
+                            "(server_ip, bot_type, date_time, link) "
+                            "VALUES (%s, %s, %s, %s)",
+                            (SERVER_IP, BOT_TYPE, datetime.now(), link),
+                        )
                     else:
-                        continue
+                        cursor.execute(
+                            "INSERT INTO familybot_processing_family_links "
+                            "(server_ip, bot_type, date_time, link, country) "
+                            "VALUES (%s, %s, %s, %s, %s)",
+                            (SERVER_IP, BOT_TYPE, datetime.now(), link, country),
+                        )
 
-            return False, "NO_LINK"
+                    cursor.execute(
+                        "DELETE FROM familybot_extracted_family_links "
+                        "WHERE link_id = %s",
+                        (link_id,),
+                    )
+                    if cursor.rowcount != 1:
+                        raise RuntimeError(
+                            f"Failed to claim family link row {link_id}."
+                        )
+
+                    conn.commit()
+                    return ("used" if times_used >= 5 else "claimed", link)
+                except Exception:
+                    conn.rollback()
+                    raise
+                finally:
+                    if cursor is not None:
+                        cursor.close()
+                    conn.close()
+
+            while True:
+                claimed_link = execute_db_action(claim_next_extracted_link)
+                if claimed_link is None:
+                    return False, "NO_LINK"
+                status, link = claimed_link
+                if status == "claimed":
+                    return True, link
         except Exception as e:
             print(f"Error in get_family_link: {e}")
             return False, ""
